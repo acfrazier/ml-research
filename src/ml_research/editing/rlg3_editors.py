@@ -181,10 +181,12 @@ class RLG3AdamEditor:
         feat_patch = feat_patch.detach()
         feat_probe = feat_probe.detach()
         model.train()
-        n_p, seq_len, _ = feat_patch.shape
-        n_pr = feat_probe.shape[0]
-        ep_macs = rlg3_full_fwd_macs_per_episode(model, seq_len)
-        unit_batch_macs = (n_p + n_pr) * ep_macs
+        n_p, seq_len_p, _ = feat_patch.shape
+        n_pr, seq_len_pr, _ = feat_probe.shape
+        unit_batch_macs = (
+            n_p * rlg3_full_fwd_macs_per_episode(model, seq_len_p)
+            + n_pr * rlg3_full_fwd_macs_per_episode(model, seq_len_pr)
+        )
 
         with torch.no_grad():
             ref_patch = model(feat_patch)
@@ -497,29 +499,34 @@ class FastRlg3SlotEditor:
         patch_tick_mask: torch.Tensor,
         causal_cols: list[int] | None = None,
         max_lag: int = 2,
+        valid_tick_mask: torch.Tensor | None = None,
     ) -> tuple[int, torch.Tensor, float]:
         """Automatically detect whether a circuit is reactive (lag=0) or multi-tick temporal (lag>0).
 
         Tests shifted cue masks `cue[t - d] = patch_tick_mask[t]` for d in 0..max_lag via fast
-        standardized Fisher separability + 15-step linear check, returning (best_lag, cue_mask, macs).
+        standardized Fisher separability + linear check, returning (best_lag, cue_mask, macs).
+        When `valid_tick_mask` is supplied (e.g. alive ticks only), excludes post-death corpse ticks.
         """
         bsz, slen, in_d = feat_patch.shape
         device = feat_patch.device
+        valid = valid_tick_mask if valid_tick_mask is not None else torch.ones_like(patch_tick_mask)
         best_lag = 0
         best_loss = float("inf")
+        loss_0 = float("inf")
         best_mask = patch_tick_mask
         total_macs = 0.0
 
         for d in range(max_lag + 1):
             cue_m = torch.zeros_like(patch_tick_mask)
             if d == 0:
-                cue_m = patch_tick_mask.clone()
+                cue_m = patch_tick_mask & valid
             elif d < slen:
-                cue_m[:, : slen - d] = patch_tick_mask[:, d:]
-            if not bool(cue_m.any().item()) or not bool((~cue_m).any().item()):
+                cue_m[:, : slen - d] = patch_tick_mask[:, d:] & valid[:, : slen - d]
+            neg_m = (~cue_m) & valid
+            if not bool(cue_m.any().item()) or not bool(neg_m.any().item()):
                 continue
             xp = feat_patch[cue_m]
-            xn = feat_patch[~cue_m]
+            xn = feat_patch[neg_m]
             with torch.no_grad():
                 if causal_cols is not None and len(causal_cols) > 0:
                     cols = causal_cols
@@ -536,8 +543,13 @@ class FastRlg3SlotEditor:
             total_macs += macs_d + float((xp.shape[0] + xn.shape[0]) * in_d)
             with torch.no_grad():
                 loss_d = float(self._smooth_minimax_sep(xp @ w_d + b_d, xn @ w_d + b_d).item())
-            # Prefer lag=0 unless a positive lag strictly beats it by > 25%!
-            if d == 0 or loss_d < best_loss * 0.75:
+            # Prefer lag=0 unless a positive lag gives a sharp cue pulse (< 0.25x loss_0 and < 0.25 abs)!
+            if d == 0:
+                best_loss = loss_d
+                loss_0 = loss_d
+                best_lag = 0
+                best_mask = cue_m
+            elif loss_d < best_loss * 0.50 and loss_d < loss_0 * 0.25 and loss_d < 0.25:
                 best_loss = loss_d
                 best_lag = d
                 best_mask = cue_m
@@ -620,13 +632,15 @@ class FastRlg3SlotEditor:
         model.eval()
         device = feat_patch.device
         dtype = feat_patch.dtype
-        n_p, seq_len, in_d = feat_patch.shape
-        n_pr = feat_probe.shape[0]
+        n_p, seq_len_p, in_d = feat_patch.shape
+        n_pr, seq_len_pr, _ = feat_probe.shape
         h = model.hidden_dim
         lo, _ = ACTION_HEAD_RANGES[target_head_group]
         target_logit_idx = lo + target_class
-        ep_macs = rlg3_full_fwd_macs_per_episode(model, seq_len)
-        unit_batch_macs = (n_p + n_pr) * ep_macs
+        unit_batch_macs = (
+            n_p * rlg3_full_fwd_macs_per_episode(model, seq_len_p)
+            + n_pr * rlg3_full_fwd_macs_per_episode(model, seq_len_pr)
+        )
 
         # 1. Single base forward pass to audit real PPO dormancy & capture reference outputs.
         with torch.no_grad():
@@ -1035,14 +1049,14 @@ class FastRlg3SlotEditor:
         # polishing enc, Mini-GRU, anti-symmetric actor switch, and readout alpha!
         all_params = [p_w_enc, p_b_enc, p_w_ih_se, p_b_ih, p_w_hh_ss, p_b_hh, p_w_pair, p_b_pair, p_alpha]
 
-        n_tot = n_p + n_pr
+        total_ticks = n_p * seq_len_p + n_pr * seq_len_pr
         step_fwd_per_tick = (
             in_d * p_e
             + 3.0 * m_g * (n_enc + m_g)
             + m_g * p_a
             + h * model.action_dim
         )
-        step_macs = 3.0 * n_tot * seq_len * step_fwd_per_tick
+        step_macs = 3.0 * total_ticks * step_fwd_per_tick
 
         def _forward_mini(
             feat: torch.Tensor, ep_base: torch.Tensor, ap_base: torch.Tensor
