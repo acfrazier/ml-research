@@ -93,12 +93,14 @@ class MoEAdamReplayEditor:
         anchor_weight: float = 8.0,
         other_weight: float = 4.0,
         freeze_router: bool = True,
+        active_heads: list[int] | None = None,
     ):
         self.lr = lr
         self.max_steps = max_steps
         self.anchor_weight = anchor_weight
         self.other_weight = other_weight
         self.freeze_router = freeze_router
+        self.active_heads = active_heads
         self.name = "moe_adam_replay"
 
     def apply_patch(
@@ -137,9 +139,17 @@ class MoEAdamReplayEditor:
             steps_run += 1
             logits_patch = model(x_patch)
             logits_probe = model(x_probe)
-            loss_p = _patch_and_other_loss(
-                logits_patch, ref_patch, head_idx, target_value, other_weight=self.other_weight
-            )
+            if self.active_heads is not None:
+                # Restrict patch other-head KL strictly to active_heads (e.g. Reasoning Core heads)
+                ah = self.active_heads
+                local_h = ah.index(head_idx)
+                loss_p = _patch_and_other_loss(
+                    logits_patch[:, ah], ref_patch[:, ah], local_h, target_value, other_weight=self.other_weight
+                )
+            else:
+                loss_p = _patch_and_other_loss(
+                    logits_patch, ref_patch, head_idx, target_value, other_weight=self.other_weight
+                )
             loss_a = _anchor_loss(logits_probe, ref_probe, safe_mask)
             loss = loss_p + self.anchor_weight * loss_a
 
@@ -148,11 +158,12 @@ class MoEAdamReplayEditor:
             torch.nn.utils.clip_grad_norm_(params, 2.0)
             opt.step()
 
-            if step >= 15 and _patch_confidence_met(
-                logits_patch.detach(), head_idx, min_acc=0.985, min_logit=2.0
-            ):
-                if float(loss_a.detach().item()) < 0.05:
-                    break
+            if step >= 15:
+                sign = 1.0 if target_value > 0.5 else -1.0
+                col = sign * logits_patch.detach()[:, head_idx]
+                if float((col > 0.0).to(torch.float32).mean().item()) >= 0.985 and float(col.mean().item()) >= 2.0:
+                    if float(loss_a.detach().item()) < 0.05:
+                        break
 
         for p in model.parameters():
             p.requires_grad_(True)
@@ -190,6 +201,7 @@ class MoELoRAEditor:
         max_steps: int = 80,
         anchor_weight: float = 8.0,
         other_weight: float = 4.0,
+        active_heads: list[int] | None = None,
     ):
         self.rank = rank
         self.alpha = alpha
@@ -197,6 +209,7 @@ class MoELoRAEditor:
         self.max_steps = max_steps
         self.anchor_weight = anchor_weight
         self.other_weight = other_weight
+        self.active_heads = active_heads
         self.name = f"moe_lora_r{rank}"
 
     def apply_patch(
@@ -287,9 +300,16 @@ class MoELoRAEditor:
             steps_run += 1
             logits_patch = _forward_with_lora(x_patch)
             logits_probe = _forward_with_lora(x_probe)
-            loss_p = _patch_and_other_loss(
-                logits_patch, ref_patch, head_idx, target_value, other_weight=self.other_weight
-            )
+            if self.active_heads is not None:
+                ah = self.active_heads
+                local_h = ah.index(head_idx)
+                loss_p = _patch_and_other_loss(
+                    logits_patch[:, ah], ref_patch[:, ah], local_h, target_value, other_weight=self.other_weight
+                )
+            else:
+                loss_p = _patch_and_other_loss(
+                    logits_patch, ref_patch, head_idx, target_value, other_weight=self.other_weight
+                )
             loss_a = _anchor_loss(logits_probe, ref_probe, safe_mask)
             loss = loss_p + self.anchor_weight * loss_a
 
@@ -298,11 +318,12 @@ class MoELoRAEditor:
             torch.nn.utils.clip_grad_norm_(lora_params, 2.0)
             opt.step()
 
-            if step >= 15 and _patch_confidence_met(
-                logits_patch.detach(), head_idx, min_acc=0.985, min_logit=2.0
-            ):
-                if float(loss_a.detach().item()) < 0.05:
-                    break
+            if step >= 15:
+                sign = 1.0 if target_value > 0.5 else -1.0
+                col = sign * logits_patch.detach()[:, head_idx]
+                if float((col > 0.0).to(torch.float32).mean().item()) >= 0.985 and float(col.mean().item()) >= 2.0:
+                    if float(loss_a.detach().item()) < 0.05:
+                        break
 
         # Merge LoRA adapters cleanly back into base weights
         with torch.no_grad():
