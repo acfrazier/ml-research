@@ -281,3 +281,77 @@ def circuit2_eat_mask(obs_f32: torch.Tensor) -> torch.Tensor:
     danger_hp = obs_f32[:, :, 268] <= (obs_f32[:, :, 280] + 0.10)
     has_food = obs_f32[:, :, 40] > 0.01
     return in_combat & unprot & danger_hp & has_food
+
+
+def sample_temporal_c3_projectile_episodes(
+    n_episodes: int,
+    seq_len: int = 12,
+    *,
+    delay_ticks: int = 2,
+    generator: torch.Generator | None = None,
+    device: torch.device | str = "cpu",
+) -> tuple[PvECombatBatch, torch.Tensor, torch.Tensor]:
+    """Sample realistic 12-tick PvE sequences for strictly multi-tick Circuit #3.
+
+    Mechanic (2-tick projectile telegraph -> Protect from Missiles, pray_op=2, logit 25):
+      - Starts from realistic safe PvE combat episodes where `v3_threat_ranged` (col 282) is
+        normally 0 (melee/magic boss or idle), and `prot_missiles` (col 21) is OFF (`0`).
+      - At a random cue tick `t_cue in [1, seq_len - 1 - delay_ticks]`, the boss telegraphs a
+        1-tick ranged projectile (`obs[t_cue, 282] = 1.0`, cleared back to `0.0` immediately on
+        `t_cue + 1` and `t_cue + 2`!).
+      - Exactly `delay_ticks = 2` ticks later (`t_hit = t_cue + 2`), the projectile arrives —
+        requiring `pray_op = 2` (Protect from Missiles, logit 25) even though `obs[t_hit, 282] == 0.0`!
+      - NO 1-tick reactive policy can solve this (at `t_hit`, `obs[t_hit]` is indistinguishable
+        from non-cue ticks!): the GRU hidden state MUST store a genuine 2-tick temporal trace!
+
+    Returns:
+      (batch, trigger_mask[B, T], cue_mask[B, T])
+    """
+    base = sample_pve_combat_episodes(
+        n_episodes, seq_len=seq_len, generator=generator, scenario="normal_600", device="cpu"
+    )
+    obs = base.obs_f32.clone()
+    # Ensure account has prayer points and isn't already praying missiles; baseline threat_ranged=0
+    obs[:, :, 1] = torch.clamp(obs[:, :, 1], min=40.0 / 99.0)
+    obs[:, :, 3] = torch.clamp(obs[:, :, 3], min=43.0 / 99.0)
+    obs[:, :, 269] = torch.clamp(obs[:, :, 269], min=0.50)
+    obs[:, :, 2] = obs[:, :, 269] * obs[:, :, 3]
+    obs[:, :, 21] = 0.0   # not yet praying Protect from Missiles
+    obs[:, :, 282] = 0.0  # clear baseline ranged threat so the 1-tick telegraph is crisp!
+    obs[:, :, 172] = 1.0  # in combat with boss
+
+    trigger_mask = torch.zeros((n_episodes, seq_len), dtype=torch.bool)
+    cue_mask = torch.zeros((n_episodes, seq_len), dtype=torch.bool)
+    hi_cue = seq_len - delay_ticks
+    t_cues = torch.randint(1, hi_cue, (n_episodes,), generator=generator)
+    for b_i in range(n_episodes):
+        tc = int(t_cues[b_i].item())
+        obs[b_i, tc, 282] = 1.0       # 1-tick ranged projectile telegraph at t_cue!
+        cue_mask[b_i, tc] = True
+        trigger_mask[b_i, tc + delay_ticks] = True
+
+    batch = PvECombatBatch(
+        obs_f32=obs.to(device),
+        inv_tokens=base.inv_tokens.to(device),
+        walk_grid=base.walk_grid.to(device),
+    )
+    return batch, trigger_mask.to(device), cue_mask.to(device)
+
+
+def circuit3_temporal_mask(obs_f32: torch.Tensor, delay_ticks: int = 2) -> torch.Tensor:
+    """Exact 2-tick temporal trigger oracle: fires at t iff 1-tick pulse on col 282 occurred at t-delay."""
+    bsz, slen = obs_f32.shape[:2]
+    # Detect rising edge / isolated 1-tick telegraph pulse on col 282 (v3_threat_ranged):
+    # (col282[t-2] > 0.5) & (col282[t-1] < 0.5) & (col282[t] < 0.5) & (prot_missiles[t] < 0.5) & (pray[t] > 0.05)
+    out = torch.zeros((bsz, slen), dtype=torch.bool, device=obs_f32.device)
+    if slen <= delay_ticks:
+        return out
+    c = obs_f32[:, :, 282] > 0.5
+    for t in range(delay_ticks, slen):
+        pulse_at_cue = c[:, t - delay_ticks] & (~c[:, t - delay_ticks + 1]) & (~c[:, t])
+        if t - delay_ticks > 0:
+            pulse_at_cue = pulse_at_cue & (~c[:, t - delay_ticks - 1])
+        not_already_praying = obs_f32[:, t, 21] < 0.5
+        has_pray = obs_f32[:, t, 269] > 0.05
+        out[:, t] = pulse_at_cue & not_already_praying & has_pray
+    return out
