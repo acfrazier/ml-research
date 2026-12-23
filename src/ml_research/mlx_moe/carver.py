@@ -147,10 +147,11 @@ def carve_olmoe_pullback_cholesky(
     model,
     cal_seqs: list[mx.array],
     *,
-    prune_frac: float,
+    prune_frac: float | list[float],
     method: str = "g_pull_cholesky",  # "g_pull_cholesky" | "unweighted_cholesky" | "magnitude"
     g_pull_list: list[np.ndarray] | None = None,
     ridge: float = 1e-4,
+    delta_ridge: bool = True,
     max_tokens_per_seq: int = 256,
     verbose: bool = True,
 ) -> CarveReport:
@@ -171,7 +172,10 @@ def carve_olmoe_pullback_cholesky(
     top_k = int(layers[0].mlp.top_k)
     norm_topk = bool(layers[0].mlp.norm_topk_prob)
     d_ff = int(layers[0].mlp.switch_mlp.gate_proj.weight.shape[1])
-    k_keep = max(1, int(round((1.0 - prune_frac) * d_ff)))
+    fracs = [float(prune_frac)] * L if isinstance(prune_frac, (int, float)) else [float(f) for f in prune_frac]
+    if len(fracs) != L:
+        raise ValueError(f"prune_frac list length {len(fracs)} != num_layers {L}")
+    k_keep_per_layer = [max(1, int(round((1.0 - f) * d_ff))) for f in fracs]
     orig_total_params, _, orig_moe_params, _ = count_nonzero_moe_params(model)
 
     if method == "g_pull_cholesky" and g_pull_list is None:
@@ -199,6 +203,7 @@ def carve_olmoe_pullback_cholesky(
     layer_errs: list[float] = []
 
     for li, layer in enumerate(layers):
+        k_keep = k_keep_per_layer[li]
         sw = layer.mlp.switch_mlp
         dtype_orig = sw.down_proj.weight.dtype
         Wg_all = sw.gate_proj.weight.astype(mx.float32)  # [E, d_ff, D]
@@ -308,20 +313,39 @@ def carve_olmoe_pullback_cholesky(
                     continue
 
                 # Closed-form FP64 Cholesky refit of surviving down_proj columns:
-                # Minimize || A_S W_S^T - A_all W_orig^T ||_G^2 + lam ||W_S||_F^2
+                #   delta_ridge=True (root-cause fix): minimize ||A_S Delta^T - A_C W_orig,C^T||^2 + lam ||Delta||^2
+                #     so undersampled experts stay anchored at pretrained W_orig_S instead of shrinking toward 0!
+                #   delta_ridge=False (legacy): minimize ||A_S W_S^T - A_all W_orig^T||^2 + lam ||W_S||^2
                 A_S = A_e[:, keep]                          # [n_e, k_keep]
                 H_SS = A_S.T @ A_S                          # [k_keep, k_keep]
-                H_S_all = A_S.T @ A_e                       # [k_keep, d_ff]
                 tr_mean = float(np.trace(H_SS)) / float(k_keep)
                 lam = ridge * max(tr_mean, 1e-8)
                 H_reg = H_SS + lam * np.eye(k_keep, dtype=np.float64)
-                rhs = H_S_all @ Wd_e64.T                    # [k_keep, D]
-                try:
-                    L_chol = np.linalg.cholesky(H_reg)
-                    Z = np.linalg.solve(L_chol, rhs)
-                    W_S_T = np.linalg.solve(L_chol.T, Z)    # [k_keep, D]
-                except np.linalg.LinAlgError:
-                    W_S_T = np.linalg.lstsq(H_reg, rhs, rcond=None)[0]
+                if delta_ridge:
+                    drop_mask = np.ones(d_ff, dtype=bool)
+                    drop_mask[keep] = False
+                    drop = np.where(drop_mask)[0]
+                    if len(drop) == 0:
+                        W_S_T = Wd_e64[:, keep].T
+                    else:
+                        A_C = A_e[:, drop]
+                        rhs = (A_S.T @ A_C) @ Wd_e64[:, drop].T
+                        try:
+                            L_chol = np.linalg.cholesky(H_reg)
+                            Z = np.linalg.solve(L_chol, rhs)
+                            Delta_T = np.linalg.solve(L_chol.T, Z)
+                        except np.linalg.LinAlgError:
+                            Delta_T = np.linalg.lstsq(H_reg, rhs, rcond=None)[0]
+                        W_S_T = Wd_e64[:, keep].T + Delta_T
+                else:
+                    H_S_all = A_S.T @ A_e                   # [k_keep, d_ff]
+                    rhs = H_S_all @ Wd_e64.T                # [k_keep, D]
+                    try:
+                        L_chol = np.linalg.cholesky(H_reg)
+                        Z = np.linalg.solve(L_chol, rhs)
+                        W_S_T = np.linalg.solve(L_chol.T, Z)
+                    except np.linalg.LinAlgError:
+                        W_S_T = np.linalg.lstsq(H_reg, rhs, rcond=None)[0]
 
                 Wd_refit = W_S_T.T                          # [D, k_keep]
                 Wd_new[e][:, keep] = Wd_refit.astype(np.float32)
@@ -366,11 +390,11 @@ def carve_olmoe_pullback_cholesky(
     kept_neurons = int(keep_masks.sum())
     return CarveReport(
         method=method,
-        prune_frac=prune_frac,
+        prune_frac=round(float(np.mean(fracs)), 4),
         num_layers=L,
         num_experts=E,
         d_ff=d_ff,
-        k_keep_per_expert=k_keep,
+        k_keep_per_expert=int(round(float(np.mean(k_keep_per_layer)))),
         total_neurons=tot_neurons,
         kept_neurons=kept_neurons,
         carved_vacant_neurons=tot_neurons - kept_neurons,
