@@ -4,7 +4,7 @@ An indie empirical lab built to test one core idea:
 
 > **Fast causal localization** (figuring out *which* inputs trigger a bug, *which* neurons compute what, and *which* slots are vacant) turns neural network improvement into **surgical weight-space programming** — orders of magnitude faster, cleaner, and less destructive than blind global gradient fine-tuning or RL.
 
-If you just want the plain-English story of everything we built, proved, broke, and learned (plus a practical guide on when to use RAG/tools vs. LoRA vs. dead-slot grafting), start with **[docs/RESEARCH_SYNTHESIS.md](docs/RESEARCH_SYNTHESIS.md)**.
+If you just want the plain-English story of everything we built, proved, broke, and learned (plus a practical guide on when to use RAG/tools vs. LoRA vs. dead-slot grafting), start with **[docs/RESEARCH_SYNTHESIS.md](docs/RESEARCH_SYNTHESIS.md)**. For the formal academic write-up with all 4 figures, theorems, and citations, see **[paper/PREPRINT.md](paper/PREPRINT.md)** (and the Overleaf/arXiv-ready LaTeX source in **[paper/main.tex](paper/main.tex)**).
 
 ## What We Built & Verified (Stages 1A → 5)
 

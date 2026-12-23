@@ -301,11 +301,81 @@ def plot_fig3_carving_and_4c(exp4c_path: Path) -> None:
     plt.close(fig)
 
 
+def plot_fig4_rsi_and_mxfp4(exp2d_path: Path, exp3_path: Path) -> None:
+    d2 = json.loads(exp2d_path.read_text())["test_400_showdown"]
+    d3 = json.loads(exp3_path.read_text())["part2_10round_showdown"]["contenders"]
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.8, 5.2), dpi=300)
+
+    # Panel A: Door C Autonomous Closed-Loop Black-Box RSI on real 701k RLG3 (400 unseen fights)
+    arms = [
+        ("pre_ws_base", "Pre-WS Base\n(0 params)", "#999999"),
+        ("blackbox_ppo_rl", "Black-Box PPO\n(635k params)", "#D55E00"),
+        ("blackbox_adam_rsi", "AdamW RSI\n(1.27M params)", "#E69F00"),
+        ("hand_compiled", "Human-Built\n(C1+C2, 64p)", "#56B4E9"),
+        ("autonomous_ws_rsi", "Auto WS-RSI\n(OURS, 263p!)", "#0072B2"),
+    ]
+    xs = np.arange(len(arms))
+    wins = [100.0 * d2[k]["total_win"] for k, _, _ in arms]
+    cols = [c for _, _, c in arms]
+    bars = ax1.bar(xs, wins, color=cols, edgecolor="white", width=0.62)
+    for b, (k, _, _) in zip(bars, arms):
+        h = b.get_height()
+        vdr = d2[k]["critic_v_max_drift"]
+        ax1.text(
+            b.get_x() + b.get_width() / 2,
+            h + 1.8,
+            f"{h:.1f}%\n(V-drift {vdr:.2f})",
+            ha="center",
+            va="bottom",
+            fontsize=8.0,
+            fontweight="bold" if k == "autonomous_ws_rsi" else "normal",
+        )
+    ax1.set_xticks(xs)
+    ax1.set_xticklabels([lbl for _, lbl, _ in arms], fontsize=8.3)
+    ax1.set_ylim(0, 110)
+    ax1.set_ylabel("400-Fight Unseen Test Win Rate (%) ↑")
+    ax1.set_title("A. Stage 2D: Autonomous Black-Box RSI on Real 701k RLG3")
+
+    # Panel B: Stage 3 MXFP4 E8M0-Safe Dead-w2 Compiler vs Unclamped FP32 / LoRA / AdamW
+    by_m = {c["method"]: c for c in d3}
+    m_list = [
+        ("fast_moe_dead_w2", "E8M0-Safe\nDead-w2 (OURS)"),
+        ("fast_moe_dead_w2_fp32", "Unclamped FP32\n(34.9k corrupt!)"),
+        ("moe_lora_r4", "MoE LoRA\n(r=4)"),
+        ("moe_adam_replay", "MoE AdamW\n+ Replay"),
+    ]
+    x2 = np.arange(len(m_list))
+    w = 0.25
+    base_q = [100.0 * by_m[k]["base_acc_post_q"] for k, _ in m_list]
+    all10_q = [100.0 * by_m[k]["mean10_post_q"] for k, _ in m_list]
+    minp_q = [100.0 * by_m[k]["minp_post_q"] for k, _ in m_list]
+    b1 = ax2.bar(x2 - w, base_q, width=w, label="Post-MXFP4 Base Retention (%)", color="#0072B2")
+    b2 = ax2.bar(x2, all10_q, width=w, label="Post-MXFP4 All-10 Mean (%)", color="#009E73")
+    b3 = ax2.bar(x2 + w, minp_q, width=w, label="Post-MXFP4 Worst Patch (%)", color="#E69F00")
+    for bars_g in (b1, b2, b3):
+        for b in bars_g:
+            h = b.get_height()
+            ax2.text(b.get_x() + b.get_width() / 2, h + 1.3, f"{h:.0f}%", ha="center", va="bottom", fontsize=7.6)
+    ax2.set_xticks(x2)
+    ax2.set_xticklabels([lbl for _, lbl in m_list], fontsize=8.4)
+    ax2.set_ylim(0, 114)
+    ax2.set_ylabel("Post-MXFP4 Re-Quantization Accuracy (%) ↑")
+    ax2.set_title("B. Stage 3: E8M0-Safe Dead-w2 vs Unclamped FP32 (basalt#3690)")
+    ax2.legend(loc="upper right", fontsize=8.0)
+
+    plt.tight_layout()
+    for ext in ("png", "svg"):
+        fig.savefig(OUT_DIR / f"fig4_door_c_rsi_and_mxfp4.{ext}", bbox_inches="tight")
+    plt.close(fig)
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     p5 = Path("results/exp5_cartridge_scaling_and_stress.json")
     p4b2 = Path("results/exp4b2_ppl_factorial.json")
     p4c = Path("results/exp4c_real_7b_carve_graft_merge.json")
+    p2d = Path("results/exp2d_closed_loop_rsi.json")
+    p3 = Path("results/exp3_moe_dead_w2.json")
 
     if p5.exists():
         plot_fig1_stage5(p5)
@@ -316,6 +386,9 @@ def main() -> None:
     if p4c.exists():
         plot_fig3_carving_and_4c(p4c)
         print("Wrote results/figures/fig3_carving_frontier_and_4c.{png,svg}")
+    if p2d.exists() and p3.exists():
+        plot_fig4_rsi_and_mxfp4(p2d, p3)
+        print("Wrote results/figures/fig4_door_c_rsi_and_mxfp4.{png,svg}")
 
 
 if __name__ == "__main__":
