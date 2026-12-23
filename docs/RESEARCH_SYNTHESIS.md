@@ -1,6 +1,6 @@
-# Field Guide & Research Synthesis (Stages 1A → 4A)
+# Field Guide & Research Synthesis (Stages 1A → 4B-2)
 
-> **Who this doc is for:** Humans (you, your homelab buddies, or anyone stumbling onto this repo) who want the whole picture in plain English without wading through 5,000 lines of PyTorch or a stack of dense academic jargon. Every number here comes straight from saved JSON runs in `results/` and is verified by `uv run pytest -v` (23/23 passing).
+> **Who this doc is for:** Humans (you, your homelab buddies, or anyone stumbling onto this repo) who want the whole picture in plain English without wading through 6,000 lines of PyTorch or a stack of dense academic jargon. Every number here comes straight from saved JSON runs in `results/` and is verified by `uv run pytest -v` (28/28 passing).
 
 ---
 
@@ -64,6 +64,29 @@ Combining `@shonuudle`'s (`ParkingSoman/Cale_Experimentation`) zero-SGD **Consum
 3. **New Skills Without Re-Bloating:** Compiling 4 unseen strategy rules onto the 97%-carved core with `carved_plus_graft_compile` (with closed-form FP64 Cholesky `w2` warm-start) achieves **`90.0%` Core / `79.6%` Skills (`76.4%` min) / `0` Core mutated / `55k` active (`9.7×` shrink) / `7.7` EqFwd (`20.6×` fewer FLOPs than AdamW, `9.4×` faster wall-clock)**. By contrast, merging rank-4 LoRA **re-bloated the carved model right back to `516k` active params (`1.0×` shrink!)**, mutated `15,616` core weights, and dropped Core to `83.2%`.
 4. **Zero-Retraining Composable Cartridge Merging (`W_merged = W_core + ΔW_A + ΔW_B`):** Independently compiled disjoint graft cartridges merged by pure tensor addition (0 SGD, 0 forward passes) suffered only **`-0.44%` merge drop** (`79.69% → 79.25%`, `90.16%` Core, `0` Core mutated) — **`22×` less interference than LoRA merge (`-9.81%`, `83.6%` Core)** and **`28×` less than AdamW merge (`-12.35%`, `82.3%` Core)**!
 
+### Law 6: Real Frontier Silicon Forensics — Two-Factor `basalt#3690` & Early-Layer Voice Destruction (Stages 4B & 4B-2)
+We took the lab tools straight onto **3.83 million real frontier FP4 MoE neurons** (`DeepSeek-V4.1-Flash` MXFP4 + `Thinking Machines Inkling-2-Mini` NVFP4 3×-looped) and live **35B-parameter `Qwen4-35B-A3B`** Apple Silicon Metal inference (`exp4b_real_metal_forensics.py`, `exp4b2_qwen4_ab_surgery.py`, `exp4b2_ppl_factorial.py`):
+
+1. **The Two-Factor Law for Exact-Zero `w2` Vacancies (`basalt#3690`):** Both `DeepSeek-V4.1-Flash` (`294,912` native `1×32` MXFP4 SwiGLU neurons) and `Inkling-2-Mini` (`3,538,944` native `1×16` NVFP4 + Q8_0 SwiGLU neurons) have **`0` exact-zero `w2` columns** and **`0` dormant (`<10%` median) columns**! Exact-zero `w2` dead columns require **BOTH** (a) shared-neuron FP4 block quantization along `in_features` **AND** (b) a **hard-zero activation dead zone** (`ReLU`/`Capped-ReLU²` as in Mistral 5 Nano 95B, not smooth `SiLU` SwiGLU). On SwiGLU MoEs (`Qwen4`, `Inkling`, `DeepSeek`), creating vacant grafting space requires pullback carving or fresh zero-init expert slots.
+2. **Real `omp` LoRAs Are Ultra-Low-Rank, Late-Skewed, and Backbone-Heavy:** Exact QR-SVD X-ray of real `Qwen4-35B-A3B` `omp` LoRA (`ckpt-00073`, `r=16`, `19.17M` params) showed **`100%` sacred backbone / `0%` routed experts**, **`30.5%`** energy in Shonu's two fragile DeltaNet matrices (`in_proj_z 17.1%` + `out_proj 13.5%`), **`54.6%` of rank-16 energy in Rank 1 (`72.7%` in top-4)**, and **`60.0%` in late layers `L20–L39`**. On 3×-looped `Inkling-2-Mini`, **`66.8%`** of LoRA energy fled out of the looped core into the 6 unlooped exit layers (`L18–23`)!
+3. **Zero-Retraining Real-Metal 10-Arm Surgical Factorial on `Qwen4-35B-A3B` (`Depth × DeltaNet × Rank`):** Using exact scale-preserving GGUF surgery (`gguf_lora_surgery.py`, `100.000000%` energy partition, `3e-4` F16 error) and zero-reload Metal hot-swapping across held-out `omp/19.8.6` live prompts, 45-needle/6k-token Copy-Memory + Win95-on-68k verbatim patches, 32 Voice KL probes, and disjoint 8k-token `llama-perplexity`:
+
+| Arm (`Qwen4-35B-A3B`) | Size | Disjoint `OMP ΔNLL` (`%` of raw) | Voice KL (nats) | `OMP/VKL` Eff. | Live `OMP-12` Clean / Tok / Loops | 45-Needle + 2-Patch CopyMem |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `base` (untouched) | `0 MB` | `+0.0000` (`0%`) | `0.000` | — | `91.7%` / `385` / `0` | `45/45`, `2/2` exact |
+| `raw_ckpt73` (full `L0–39`, `r=16`) | `50.2 MB` | `-0.2505` (`100.0%`) | `1.365` | `0.184` | `75.0%` / `538` / `1` *(2× 2048 trunc)* | `45/45`, `2/2` exact |
+| `raw_svd_r8` (`L0–39`, all, `r=8`) | `18.2 MB` | **`-0.2499` (`99.8%`)** | `1.218` | `0.205` | — | — |
+| **`no_deltanet_r8`** (`L0–39`, no DN, `r=8`) | **`15.3 MB`** | `-0.1958` (`78.2%`) | `1.027` | `0.191` | **`100.0%` / `275`** / `1` *(0 trunc)* | **`45/45`, `2/2` exact** |
+| **`no_deltanet_r4`** (`L0–39`, no DN, `r=4`) | **`7.7 MB`** | `-0.1924` (`76.8%`) | `1.062` | `0.181` | **`100.0%` / `289`** / `1` *(0 trunc)* | **`45/45`, `2/2` exact** |
+| `late_all_r8` (`L20–39`, WITH DN, `r=8`) | `9.1 MB` | `-0.1876` (`74.9%`) | `0.458` | `0.409` | `83.3%` / `452` / **`2`** *(loops!)* | `45/45`, `2/2` exact |
+| **`late_only_r8`** (`L20–39`, **no DN**, `r=8`) | **`7.6 MB`** | `-0.1284` (`51.3%`) | **`0.218`** | **`0.589`** | **`91.7%` / `390` / `0`** | **`45/45`, `2/2` exact** |
+| `deltanet_only_r16` (`L0–39`, ONLY DN) | `19.7 MB` | `-0.1563` (`62.4%`) | `0.965` | `0.162` | `91.7%` / `307` / `0` | `45/45`, `2/2` exact |
+
+**Three immediate laws for real frontier adaptation:**
+- **Singular tail `9..16` is pure noise:** `raw_svd_r8` keeps **`99.8%`** of held-out `omp` NLL gain at **`2.76×` smaller** size; inside `no_deltanet`, SVD denoising (`r16 → r8/r4`) cured both `2048`-token runaway truncations to hit **`100.0%` (`12/12`) clean `omp`** at half the output tokens (`538 → 275`)!
+- **Early layers (`L0–L19`) are the primary Voice-Killer:** Every `L0–L39` adapter sat trapped at `OMP/VKL ≈ 0.16–0.20` (`Voice KL = 1.0–1.36 nats`, flattening Qwen4's lively collaborator voice into dry numbered bullets). Freezing `L0–L19` broke straight off that curve (`0.589` — **`3.20×` cleaner**)!
+- **DeltaNet excision matters even inside `L20–L39`:** Adding late DeltaNet back (`late_only_r8 → late_all_r8`) doubled Voice KL (`0.218 → 0.458`), broke verbatim voice prefix (`6.8w → 1.0w`), dropped `OMP-12 clean` (`91.7% → 83.3%`), and re-introduced `2` repetition loops (`0 → 2`)!
+
 ---
 
 ## 3. Practical Homelab Field Guide: RAG/Tools vs. LoRA vs. Dead-Slot Grafting
@@ -78,13 +101,13 @@ When you're trying to make a local model (like Qwen or Mistral on a home GPU) gr
 
 ---
 
-## 4. Honest Limitations & What Still Needs Proving (Stage 4B: Real Metal!)
+## 4. Honest Limitations & What Still Needs Proving (Stage 4C: Real Routed-Expert Carving & Grafting!)
 
 To stay rigorously honest about what is proven vs. what is still ahead:
 
-1. **Scale gap on the compiler:** Our real-specimen closed-loop RSI (Door C) is proven on a real 701k-param PPO GRU (`274bot`), and our MoE Carving + E8M0-safe Grafting + Cartridge Merging (Stages 3–4A) are proven on controlled 2-layer Sparse MoEs up to `2.12M` params (`E = 64`). Scaling the **Graft Compiler itself** to a **40-layer autoregressive Transformer/DeltaNet MoE** (`Qwen3.5/4-35B-A3B`, `thinkingmachines/Inkling-2-Mini-Base`, or `Mistral 5 Nano 95B`) is **Stage 4B**.
-2. **Router-dispersed skills:** If a new behavior is orthogonal to what the MoE router partitions on, covering `99%` of tokens requires touching more experts (lower exact-zero-collateral fraction). On domain-localized skills (like 68k assembly, Win95 kernel RE, or RuneScape macro planning), MoE routers naturally concentrate traffic onto a narrow subset of experts — making dead-`w2` grafting shine brightest.
-3. **Looped MoEs (`Inkling-2-Mini-Base`):** A looped MoE reuses the same middle layers 3× per token — compiling a dead `w2` slot inside a looped expert means it fires across multiple passes, which is either a super-interesting compute amplifier or something we'll need pass-selective gating for. Fun Stage 4B question!
+1. **Scale gap on the routed-expert Graft Compiler:** Stages 4B and 4B-2 proved our real-metal FP4 forensics, QR-SVD denoising (`99.8%` retention at `2.76×` shrink), early-layer voice-preservation law (`6.26×` less Voice KL), and late-DeltaNet loop-elimination law directly on live 35B `Qwen4-35B-A3B` Metal silicon. However, **compiling new skill cartridges strictly into routed MoE expert slots on top of a real carved 2–3B `Qwen4` / `Inkling` Reasoning Core** (as opposed to post-hoc surgery on a backbone LoRA) is still proven only on our `2.12M`-param `MoE Lab Rat #3` — scaling that routed-expert compiler onto real `Qwen4-35B-A3B` / `Inkling-2-Mini` via MLX is **Stage 4C (Door B)**.
+2. **Router-dispersed skills:** If a new behavior is orthogonal to what the MoE router partitions on, covering `99%` of tokens requires touching more experts (lower exact-zero-collateral fraction). On domain-localized skills (like 68k assembly, Win95 kernel RE, or RuneScape macro planning / Luau APIs), MoE routers naturally concentrate traffic onto a narrow subset of experts — making dead-`w2` / vacant-expert grafting shine brightest.
+3. **Looped MoEs (`Inkling-2-Mini-Base`):** Stage 4B already confirmed SGD avoids 3×-looped layers (`L06–17`), pushing `66.8%` of `omp` LoRA energy into the 6 unlooped exit layers (`L18–23`) — matching our `Qwen4` late-layer localization law (`L20–39`)! Compiling skill slots selectively into unlooped exit experts vs looped reasoning experts is a prime Stage 4C experiment.
 
 ---
 
@@ -94,6 +117,7 @@ To stay rigorously honest about what is proven vs. what is still ahead:
 - `src/ml_research/models/` — `capped_relu2.py`, `gru_policy.py`, `rlg3_loader.py` (bit-exact `RLG3` binary loader/exporter), `moe_lab_rat.py` (Sparse Top-K MoE + exact MXFP4 E2M1/E8M0).
 - `src/ml_research/localization/` — `patching.py`, `searchers.py`, `gru_localization.py`, `input_probing.py` (active counterfactual boundary probing).
 - `src/ml_research/editing/` — `editors.py`, `fast_slot.py` (`Q_null` bus), `gru_editors.py`, `rlg3_editors.py`, `moe_editors.py` (E8M0-safe dead-`w2` compiler), `core_carver.py` ($G_{\text{pull}}$ Cholesky carver + self-repair + cartridge merging).
+- `src/ml_research/forensics/` — Real-metal frontier auditing & surgery: `fp4_frontier.py` (streaming MXFP4/NVFP4 auditor), `lora_xray.py` (exact QR-SVD PEFT X-ray & sanitizer), `gguf_lora_surgery.py` (exact scale-preserving GGUF LoRA surgical editor), `qwen4_ab_eval.py` (deterministic 4-suite `omp` / copy-memory / voice-KL evaluator).
 - `src/ml_research/rsi/` — `autonomous_loop.py` (Door C black-box closed-loop RSI engine).
-- `src/ml_research/experiments/` — Runnable scripts `exp1a` through `exp4a` (outputs written to gitignored `results/`).
-- `tests/` — 23 fast unit tests covering every invariant across all stages (`uv run pytest -v`).
+- `src/ml_research/experiments/` — Runnable scripts `exp1a` through `exp4b2` (outputs written to gitignored `results/`).
+- `tests/` — 28 fast unit tests covering every invariant across all stages (`uv run pytest -v`).
