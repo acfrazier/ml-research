@@ -1,0 +1,95 @@
+{
+  "dataset": "274bot_luau_l2",
+  "version": "1.0.0",
+  "target_host_release": "274bot 0.9.0 RC 1 (59e7565978)",
+  "luau_api_version": 2,
+  "generated_utc": "2026-12-23T04:11:48.192553+00:00",
+  "counts": {
+    "total": 160,
+    "train": 128,
+    "test": 32,
+    "domains": 8,
+    "by_difficulty": {
+      "advanced": 54,
+      "basic": 41,
+      "intermediate": 65
+    }
+  },
+  "verification": {
+    "verifier": "crates/script-luau/examples/verify_luau_corpus.rs (real mlua Luau sandbox + synthetic multi-tick seat settling)",
+    "tier1_manifest_pass": 160,
+    "tier2_compile_pass": 160,
+    "tier3_exec_pass": 160,
+    "tier4_api_static_pass": 160,
+    "tier4_behavior_pass": 160,
+    "tier4_full_pass": 160,
+    "scripts_with_hallucinated_apis": 0,
+    "paint_scripts_count": 79
+  },
+  "api_coverage": {
+    "registered_members": 73,
+    "covered_total": 73,
+    "covered_train": 73,
+    "covered_test": 73,
+    "uncovered_total": []
+  },
+  "length_stats": {
+    "lines": {
+      "min": 34,
+      "p25": 53,
+      "median": 64,
+      "mean": 64.2,
+      "p75": 74,
+      "p95": 87,
+      "max": 121,
+      "sum": 10265
+    },
+    "bytes": {
+      "min": 1092,
+      "p25": 1713,
+      "median": 2104,
+      "mean": 2210.4,
+      "p75": 2657,
+      "p95": 3210,
+      "max": 4699,
+      "sum": 353665
+    },
+    "olmoe_prompt_tokens": {
+      "min": 37,
+      "p25": 62,
+      "median": 73,
+      "mean": 78.6,
+      "p75": 94,
+      "p95": 124,
+      "max": 137,
+      "sum": 12573
+    },
+    "olmoe_code_tokens": {
+      "min": 332,
+      "p25": 532,
+      "median": 665,
+      "mean": 699.6,
+      "p75": 842,
+      "p95": 1062,
+      "max": 1582,
+      "sum": 111943
+    },
+    "olmoe_total_tokens": {
+      "min": 395,
+      "p25": 612,
+      "median": 750,
+      "mean": 778.2,
+      "p75": 929,
+      "p95": 1161,
+      "max": 1660,
+      "sum": 124516
+    }
+  },
+  "checksums_sha256": {
+    "train.jsonl": "53099b4fd33230fc5d621ffb229f90547821b4d0a1ddd678a1ae3bdb1e7037af",
+    "test.jsonl": "2a975896df04aa8762f130ed439c2181347bc288961fbd9fd88a9c48e91bc57c",
+    "all.jsonl": "7667139bbe00cc935e573f31940342e1444b22c37ba8257602aebc31e97bb961",
+    "verification_receipts.jsonl": "e6fe864cabf4c05b299bead9fee77d4c5299828370341fe92814496a0df7c764",
+    "api_coverage_matrix.json": "f21330094ddc81a3f429404599d06194f54fe509b0442641d2aed1c6813547b9"
+  }
+}

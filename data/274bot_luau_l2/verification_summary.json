@@ -1,0 +1,122 @@
+{
+  "total": 160,
+  "tier1_manifest_pass": 160,
+  "tier2_compile_pass": 160,
+  "tier3_exec_pass": 160,
+  "tier4_api_static_pass": 160,
+  "tier4_behavior_pass": 160,
+  "tier4_full_pass": 160,
+  "scripts_with_hallucinated_apis": 0,
+  "api_members_total": 73,
+  "api_members_covered": 73,
+  "api_members_uncovered": [],
+  "api_member_counts": {
+    "acquire": 23,
+    "bank.close": 28,
+    "bank.closeNow": 3,
+    "bank.count": 17,
+    "bank.deposit": 5,
+    "bank.depositAll": 16,
+    "bank.generation": 4,
+    "bank.openBooth": 2,
+    "bank.openNearest": 26,
+    "bank.openStand": 3,
+    "bank.setNoteMode": 3,
+    "bank.withdraw": 13,
+    "bank.withdrawX": 4,
+    "can_acquire": 20,
+    "combat.fight": 28,
+    "combat.neural": 31,
+    "dialog.answer": 9,
+    "dialog.continue": 5,
+    "equipment.count": 10,
+    "equipment.items": 4,
+    "equipment.remove": 3,
+    "equipment.wear": 6,
+    "gather.run": 23,
+    "ground": 7,
+    "interact.held": 2,
+    "interact.heldByName": 7,
+    "interact.loc": 4,
+    "interact.npc": 3,
+    "interact.obj": 7,
+    "interact.player": 2,
+    "interface.button": 24,
+    "inventory.count": 41,
+    "inventory.free": 16,
+    "inventory.items": 3,
+    "inventory.option": 3,
+    "inventory.useOn": 4,
+    "inventory.useOnLoc": 3,
+    "loc.interact": 12,
+    "locs": 7,
+    "log": 151,
+    "npcs": 11,
+    "puzzle.board": 3,
+    "puzzle.move": 3,
+    "questPaths": 5,
+    "questProgress": 12,
+    "questStatus": 13,
+    "route.inspect": 10,
+    "route.result": 10,
+    "settings.bool": 40,
+    "settings.num": 113,
+    "settings.str": 66,
+    "shop.buy": 10,
+    "stat": 51,
+    "status.animating": 12,
+    "status.inCombat": 6,
+    "status.inGame": 51,
+    "status.name": 7,
+    "status.runEnabled": 6,
+    "status.runEnergy": 8,
+    "status.tick": 17,
+    "status.tile": 25,
+    "stop": 145,
+    "team.get": 22,
+    "team.join": 26,
+    "team.lead": 9,
+    "team.leave": 23,
+    "team.signal": 26,
+    "team.state": 25,
+    "wait": 97,
+    "walk.near": 25,
+    "walk.nearestBank": 8,
+    "walk.to": 26,
+    "walkable": 4
+  },
+  "by_domain": {
+    "d1_neural_combat": {
+      "total": 20,
+      "tier4_pass": 20
+    },
+    "d2_scripted_combat": {
+      "total": 20,
+      "tier4_pass": 20
+    },
+    "d3_gathering_skilling": {
+      "total": 20,
+      "tier4_pass": 20
+    },
+    "d4_banking_economy": {
+      "total": 20,
+      "tier4_pass": 20
+    },
+    "d5_navigation_world": {
+      "total": 20,
+      "tier4_pass": 20
+    },
+    "d6_team_squads": {
+      "total": 20,
+      "tier4_pass": 20
+    },
+    "d7_quests_hud_telemetry": {
+      "total": 20,
+      "tier4_pass": 20
+    },
+    "d8_l2_macro_strategist": {
+      "total": 20,
+      "tier4_pass": 20
+    }
+  }
+}

@@ -1,0 +1,770 @@
+{
+  "api_members_total": 73,
+  "covered_total": 73,
+  "covered_train": 73,
+  "covered_test": 73,
+  "uncovered_total": [],
+  "uncovered_train": [],
+  "members": {
+    "acquire": {
+      "total": 23,
+      "train": 19,
+      "test": 4,
+      "domains": {
+        "d4_banking_economy": 8,
+        "d8_l2_macro_strategist": 15
+      }
+    },
+    "bank.close": {
+      "total": 28,
+      "train": 21,
+      "test": 7,
+      "domains": {
+        "d1_neural_combat": 5,
+        "d2_scripted_combat": 4,
+        "d4_banking_economy": 8,
+        "d6_team_squads": 5,
+        "d8_l2_macro_strategist": 6
+      }
+    },
+    "bank.closeNow": {
+      "total": 3,
+      "train": 2,
+      "test": 1,
+      "domains": {
+        "d4_banking_economy": 3
+      }
+    },
+    "bank.count": {
+      "total": 17,
+      "train": 14,
+      "test": 3,
+      "domains": {
+        "d1_neural_combat": 1,
+        "d2_scripted_combat": 2,
+        "d4_banking_economy": 8,
+        "d6_team_squads": 2,
+        "d8_l2_macro_strategist": 4
+      }
+    },
+    "bank.deposit": {
+      "total": 5,
+      "train": 4,
+      "test": 1,
+      "domains": {
+        "d1_neural_combat": 1,
+        "d2_scripted_combat": 1,
+        "d4_banking_economy": 3
+      }
+    },
+    "bank.depositAll": {
+      "total": 16,
+      "train": 12,
+      "test": 4,
+      "domains": {
+        "d1_neural_combat": 2,
+        "d2_scripted_combat": 1,
+        "d4_banking_economy": 4,
+        "d6_team_squads": 3,
+        "d8_l2_macro_strategist": 6
+      }
+    },
+    "bank.generation": {
+      "total": 4,
+      "train": 2,
+      "test": 2,
+      "domains": {
+        "d4_banking_economy": 4
+      }
+    },
+    "bank.openBooth": {
+      "total": 2,
+      "train": 1,
+      "test": 1,
+      "domains": {
+        "d4_banking_economy": 2
+      }
+    },
+    "bank.openNearest": {
+      "total": 26,
+      "train": 20,
+      "test": 6,
+      "domains": {
+        "d1_neural_combat": 5,
+        "d2_scripted_combat": 4,
+        "d4_banking_economy": 6,
+        "d6_team_squads": 5,
+        "d8_l2_macro_strategist": 6
+      }
+    },
+    "bank.openStand": {
+      "total": 3,
+      "train": 2,
+      "test": 1,
+      "domains": {
+        "d4_banking_economy": 3
+      }
+    },
+    "bank.setNoteMode": {
+      "total": 3,
+      "train": 2,
+      "test": 1,
+      "domains": {
+        "d4_banking_economy": 3
+      }
+    },
+    "bank.withdraw": {
+      "total": 13,
+      "train": 9,
+      "test": 4,
+      "domains": {
+        "d1_neural_combat": 3,
+        "d2_scripted_combat": 3,
+        "d4_banking_economy": 5,
+        "d6_team_squads": 2
+      }
+    },
+    "bank.withdrawX": {
+      "total": 4,
+      "train": 2,
+      "test": 2,
+      "domains": {
+        "d4_banking_economy": 4
+      }
+    },
+    "can_acquire": {
+      "total": 20,
+      "train": 16,
+      "test": 4,
+      "domains": {
+        "d4_banking_economy": 7,
+        "d8_l2_macro_strategist": 13
+      }
+    },
+    "combat.fight": {
+      "total": 28,
+      "train": 23,
+      "test": 5,
+      "domains": {
+        "d2_scripted_combat": 20,
+        "d6_team_squads": 2,
+        "d8_l2_macro_strategist": 6
+      }
+    },
+    "combat.neural": {
+      "total": 31,
+      "train": 24,
+      "test": 7,
+      "domains": {
+        "d1_neural_combat": 20,
+        "d6_team_squads": 4,
+        "d8_l2_macro_strategist": 7
+      }
+    },
+    "dialog.answer": {
+      "total": 9,
+      "train": 6,
+      "test": 3,
+      "domains": {
+        "d1_neural_combat": 5,
+        "d5_navigation_world": 4
+      }
+    },
+    "dialog.continue": {
+      "total": 5,
+      "train": 3,
+      "test": 2,
+      "domains": {
+        "d5_navigation_world": 5
+      }
+    },
+    "equipment.count": {
+      "total": 10,
+      "train": 8,
+      "test": 2,
+      "domains": {
+        "d2_scripted_combat": 5,
+        "d8_l2_macro_strategist": 5
+      }
+    },
+    "equipment.items": {
+      "total": 4,
+      "train": 3,
+      "test": 1,
+      "domains": {
+        "d2_scripted_combat": 4
+      }
+    },
+    "equipment.remove": {
+      "total": 3,
+      "train": 2,
+      "test": 1,
+      "domains": {
+        "d2_scripted_combat": 3
+      }
+    },
+    "equipment.wear": {
+      "total": 6,
+      "train": 5,
+      "test": 1,
+      "domains": {
+        "d1_neural_combat": 1,
+        "d2_scripted_combat": 5
+      }
+    },
+    "gather.run": {
+      "total": 23,
+      "train": 19,
+      "test": 4,
+      "domains": {
+        "d3_gathering_skilling": 14,
+        "d8_l2_macro_strategist": 9
+      }
+    },
+    "ground": {
+      "total": 7,
+      "train": 6,
+      "test": 1,
+      "domains": {
+        "d1_neural_combat": 1,
+        "d2_scripted_combat": 5,
+        "d6_team_squads": 1
+      }
+    },
+    "interact.held": {
+      "total": 2,
+      "train": 1,
+      "test": 1,
+      "domains": {
+        "d3_gathering_skilling": 2
+      }
+    },
+    "interact.heldByName": {
+      "total": 7,
+      "train": 6,
+      "test": 1,
+      "domains": {
+        "d1_neural_combat": 5,
+        "d3_gathering_skilling": 2
+      }
+    },
+    "interact.loc": {
+      "total": 4,
+      "train": 3,
+      "test": 1,
+      "domains": {
+        "d5_navigation_world": 4
+      }
+    },
+    "interact.npc": {
+      "total": 3,
+      "train": 2,
+      "test": 1,
+      "domains": {
+        "d5_navigation_world": 3
+      }
+    },
+    "interact.obj": {
+      "total": 7,
+      "train": 6,
+      "test": 1,
+      "domains": {
+        "d1_neural_combat": 1,
+        "d2_scripted_combat": 5,
+        "d6_team_squads": 1
+      }
+    },
+    "interact.player": {
+      "total": 2,
+      "train": 1,
+      "test": 1,
+      "domains": {
+        "d5_navigation_world": 2
+      }
+    },
+    "interface.button": {
+      "total": 24,
+      "train": 19,
+      "test": 5,
+      "domains": {
+        "d1_neural_combat": 19,
+        "d5_navigation_world": 5
+      }
+    },
+    "inventory.count": {
+      "total": 41,
+      "train": 34,
+      "test": 7,
+      "domains": {
+        "d1_neural_combat": 6,
+        "d2_scripted_combat": 8,
+        "d3_gathering_skilling": 6,
+        "d4_banking_economy": 1,
+        "d6_team_squads": 5,
+        "d8_l2_macro_strategist": 15
+      }
+    },
+    "inventory.free": {
+      "total": 16,
+      "train": 13,
+      "test": 3,
+      "domains": {
+        "d1_neural_combat": 1,
+        "d2_scripted_combat": 3,
+        "d3_gathering_skilling": 4,
+        "d4_banking_economy": 1,
+        "d5_navigation_world": 1,
+        "d7_quests_hud_telemetry": 1,
+        "d8_l2_macro_strategist": 5
+      }
+    },
+    "inventory.items": {
+      "total": 3,
+      "train": 2,
+      "test": 1,
+      "domains": {
+        "d3_gathering_skilling": 3
+      }
+    },
+    "inventory.option": {
+      "total": 3,
+      "train": 2,
+      "test": 1,
+      "domains": {
+        "d3_gathering_skilling": 3
+      }
+    },
+    "inventory.useOn": {
+      "total": 4,
+      "train": 3,
+      "test": 1,
+      "domains": {
+        "d3_gathering_skilling": 4
+      }
+    },
+    "inventory.useOnLoc": {
+      "total": 3,
+      "train": 2,
+      "test": 1,
+      "domains": {
+        "d3_gathering_skilling": 3
+      }
+    },
+    "loc.interact": {
+      "total": 12,
+      "train": 9,
+      "test": 3,
+      "domains": {
+        "d1_neural_combat": 7,
+        "d5_navigation_world": 4,
+        "d6_team_squads": 1
+      }
+    },
+    "locs": {
+      "total": 7,
+      "train": 5,
+      "test": 2,
+      "domains": {
+        "d3_gathering_skilling": 1,
+        "d5_navigation_world": 5,
+        "d6_team_squads": 1
+      }
+    },
+    "log": {
+      "total": 151,
+      "train": 120,
+      "test": 31,
+      "domains": {
+        "d1_neural_combat": 20,
+        "d2_scripted_combat": 20,
+        "d3_gathering_skilling": 15,
+        "d4_banking_economy": 16,
+        "d5_navigation_world": 20,
+        "d6_team_squads": 20,
+        "d7_quests_hud_telemetry": 20,
+        "d8_l2_macro_strategist": 20
+      }
+    },
+    "npcs": {
+      "total": 11,
+      "train": 8,
+      "test": 3,
+      "domains": {
+        "d1_neural_combat": 6,
+        "d2_scripted_combat": 2,
+        "d5_navigation_world": 3
+      }
+    },
+    "puzzle.board": {
+      "total": 3,
+      "train": 2,
+      "test": 1,
+      "domains": {
+        "d5_navigation_world": 3
+      }
+    },
+    "puzzle.move": {
+      "total": 3,
+      "train": 2,
+      "test": 1,
+      "domains": {
+        "d5_navigation_world": 3
+      }
+    },
+    "questPaths": {
+      "total": 5,
+      "train": 4,
+      "test": 1,
+      "domains": {
+        "d7_quests_hud_telemetry": 5
+      }
+    },
+    "questProgress": {
+      "total": 12,
+      "train": 9,
+      "test": 3,
+      "domains": {
+        "d7_quests_hud_telemetry": 8,
+        "d8_l2_macro_strategist": 4
+      }
+    },
+    "questStatus": {
+      "total": 13,
+      "train": 10,
+      "test": 3,
+      "domains": {
+        "d7_quests_hud_telemetry": 8,
+        "d8_l2_macro_strategist": 5
+      }
+    },
+    "route.inspect": {
+      "total": 10,
+      "train": 7,
+      "test": 3,
+      "domains": {
+        "d5_navigation_world": 8,
+        "d6_team_squads": 1,
+        "d8_l2_macro_strategist": 1
+      }
+    },
+    "route.result": {
+      "total": 10,
+      "train": 7,
+      "test": 3,
+      "domains": {
+        "d5_navigation_world": 8,
+        "d6_team_squads": 1,
+        "d8_l2_macro_strategist": 1
+      }
+    },
+    "settings.bool": {
+      "total": 40,
+      "train": 35,
+      "test": 5,
+      "domains": {
+        "d1_neural_combat": 3,
+        "d2_scripted_combat": 7,
+        "d3_gathering_skilling": 9,
+        "d4_banking_economy": 8,
+        "d5_navigation_world": 9,
+        "d6_team_squads": 3,
+        "d7_quests_hud_telemetry": 1
+      }
+    },
+    "settings.num": {
+      "total": 113,
+      "train": 93,
+      "test": 20,
+      "domains": {
+        "d1_neural_combat": 19,
+        "d2_scripted_combat": 9,
+        "d3_gathering_skilling": 18,
+        "d4_banking_economy": 17,
+        "d5_navigation_world": 13,
+        "d6_team_squads": 7,
+        "d7_quests_hud_telemetry": 13,
+        "d8_l2_macro_strategist": 17
+      }
+    },
+    "settings.str": {
+      "total": 66,
+      "train": 55,
+      "test": 11,
+      "domains": {
+        "d1_neural_combat": 11,
+        "d2_scripted_combat": 5,
+        "d3_gathering_skilling": 6,
+        "d4_banking_economy": 13,
+        "d5_navigation_world": 6,
+        "d6_team_squads": 10,
+        "d7_quests_hud_telemetry": 7,
+        "d8_l2_macro_strategist": 8
+      }
+    },
+    "shop.buy": {
+      "total": 10,
+      "train": 8,
+      "test": 2,
+      "domains": {
+        "d4_banking_economy": 4,
+        "d8_l2_macro_strategist": 6
+      }
+    },
+    "stat": {
+      "total": 51,
+      "train": 43,
+      "test": 8,
+      "domains": {
+        "d1_neural_combat": 6,
+        "d2_scripted_combat": 3,
+        "d3_gathering_skilling": 13,
+        "d6_team_squads": 4,
+        "d7_quests_hud_telemetry": 10,
+        "d8_l2_macro_strategist": 15
+      }
+    },
+    "status.animating": {
+      "total": 12,
+      "train": 9,
+      "test": 3,
+      "domains": {
+        "d3_gathering_skilling": 6,
+        "d7_quests_hud_telemetry": 6
+      }
+    },
+    "status.inCombat": {
+      "total": 6,
+      "train": 4,
+      "test": 2,
+      "domains": {
+        "d7_quests_hud_telemetry": 6
+      }
+    },
+    "status.inGame": {
+      "total": 51,
+      "train": 40,
+      "test": 11,
+      "domains": {
+        "d1_neural_combat": 3,
+        "d2_scripted_combat": 2,
+        "d3_gathering_skilling": 20,
+        "d4_banking_economy": 20,
+        "d7_quests_hud_telemetry": 6
+      }
+    },
+    "status.name": {
+      "total": 7,
+      "train": 5,
+      "test": 2,
+      "domains": {
+        "d7_quests_hud_telemetry": 7
+      }
+    },
+    "status.runEnabled": {
+      "total": 6,
+      "train": 4,
+      "test": 2,
+      "domains": {
+        "d7_quests_hud_telemetry": 6
+      }
+    },
+    "status.runEnergy": {
+      "total": 8,
+      "train": 5,
+      "test": 3,
+      "domains": {
+        "d5_navigation_world": 1,
+        "d6_team_squads": 1,
+        "d7_quests_hud_telemetry": 6
+      }
+    },
+    "status.tick": {
+      "total": 17,
+      "train": 14,
+      "test": 3,
+      "domains": {
+        "d5_navigation_world": 1,
+        "d6_team_squads": 2,
+        "d7_quests_hud_telemetry": 14
+      }
+    },
+    "status.tile": {
+      "total": 25,
+      "train": 19,
+      "test": 6,
+      "domains": {
+        "d1_neural_combat": 5,
+        "d5_navigation_world": 11,
+        "d6_team_squads": 2,
+        "d7_quests_hud_telemetry": 6,
+        "d8_l2_macro_strategist": 1
+      }
+    },
+    "stop": {
+      "total": 145,
+      "train": 116,
+      "test": 29,
+      "domains": {
+        "d1_neural_combat": 18,
+        "d2_scripted_combat": 7,
+        "d3_gathering_skilling": 20,
+        "d4_banking_economy": 20,
+        "d5_navigation_world": 20,
+        "d6_team_squads": 20,
+        "d7_quests_hud_telemetry": 20,
+        "d8_l2_macro_strategist": 20
+      }
+    },
+    "team.get": {
+      "total": 22,
+      "train": 18,
+      "test": 4,
+      "domains": {
+        "d1_neural_combat": 2,
+        "d6_team_squads": 17,
+        "d8_l2_macro_strategist": 3
+      }
+    },
+    "team.join": {
+      "total": 26,
+      "train": 21,
+      "test": 5,
+      "domains": {
+        "d1_neural_combat": 2,
+        "d6_team_squads": 20,
+        "d8_l2_macro_strategist": 4
+      }
+    },
+    "team.lead": {
+      "total": 9,
+      "train": 7,
+      "test": 2,
+      "domains": {
+        "d1_neural_combat": 1,
+        "d6_team_squads": 7,
+        "d8_l2_macro_strategist": 1
+      }
+    },
+    "team.leave": {
+      "total": 23,
+      "train": 18,
+      "test": 5,
+      "domains": {
+        "d1_neural_combat": 2,
+        "d6_team_squads": 20,
+        "d8_l2_macro_strategist": 1
+      }
+    },
+    "team.signal": {
+      "total": 26,
+      "train": 21,
+      "test": 5,
+      "domains": {
+        "d1_neural_combat": 2,
+        "d6_team_squads": 20,
+        "d8_l2_macro_strategist": 4
+      }
+    },
+    "team.state": {
+      "total": 25,
+      "train": 20,
+      "test": 5,
+      "domains": {
+        "d1_neural_combat": 2,
+        "d6_team_squads": 20,
+        "d8_l2_macro_strategist": 3
+      }
+    },
+    "wait": {
+      "total": 97,
+      "train": 77,
+      "test": 20,
+      "domains": {
+        "d1_neural_combat": 19,
+        "d2_scripted_combat": 20,
+        "d3_gathering_skilling": 7,
+        "d4_banking_economy": 11,
+        "d5_navigation_world": 19,
+        "d6_team_squads": 20,
+        "d8_l2_macro_strategist": 1
+      }
+    },
+    "walk.near": {
+      "total": 25,
+      "train": 19,
+      "test": 6,
+      "domains": {
+        "d1_neural_combat": 8,
+        "d2_scripted_combat": 1,
+        "d5_navigation_world": 9,
+        "d6_team_squads": 1,
+        "d8_l2_macro_strategist": 6
+      }
+    },
+    "walk.nearestBank": {
+      "total": 8,
+      "train": 5,
+      "test": 3,
+      "domains": {
+        "d4_banking_economy": 5,
+        "d5_navigation_world": 3
+      }
+    },
+    "walk.to": {
+      "total": 26,
+      "train": 20,
+      "test": 6,
+      "domains": {
+        "d1_neural_combat": 5,
+        "d5_navigation_world": 9,
+        "d6_team_squads": 12
+      }
+    },
+    "walkable": {
+      "total": 4,
+      "train": 3,
+      "test": 1,
+      "domains": {
+        "d5_navigation_world": 4
+      }
+    }
+  },
+  "emitted_native_kinds": {
+    "Acquire": 29,
+    "BankPlan": 24,
+    "Combat": 26,
+    "Gather": 23,
+    "NeuralCombat": 30,
+    "QuestProgress": 12,
+    "Shop": 10,
+    "Walk": 46
+  },
+  "emitted_interacts": {
+    "Answer": 4,
+    "Close": 3,
+    "ContinueDialog": 5,
+    "Deposit": 3,
+    "Held": 2,
+    "HeldOp": 1,
+    "IfButton": 7,
+    "InspectAck": 160,
+    "InspectRoute": 10,
+    "Loc": 6,
+    "Npc": 3,
+    "Obj": 7,
+    "OpenBooth": 2,
+    "OpenStand": 3,
+    "Player": 2,
+    "PuzzleMove": 3,
+    "SetNoteMode": 3,
+    "Team": 26,
+    "Unequip": 3,
+    "UseOn": 6,
+    "Walk": 25,
+    "WalkNear": 22,
+    "WalkNearestBank": 6,
+    "Wear": 4,
+    "Withdraw": 12,
+    "WithdrawX": 4
+  }
+}

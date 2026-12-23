@@ -1,0 +1,367 @@
+[
+  {
+    "path": "log",
+    "kind": "Output",
+    "signature": "(...any) -> ()"
+  },
+  {
+    "path": "stop",
+    "kind": "Request",
+    "signature": "(reason: string?) -> never"
+  },
+  {
+    "path": "wait",
+    "kind": "Await",
+    "signature": "() -> ()"
+  },
+  {
+    "path": "settings.str",
+    "kind": "Request",
+    "signature": "(key: string, fallback: string?) -> string"
+  },
+  {
+    "path": "settings.num",
+    "kind": "Request",
+    "signature": "(key: string, fallback: number?) -> number"
+  },
+  {
+    "path": "settings.bool",
+    "kind": "Request",
+    "signature": "(key: string, fallback: boolean?) -> boolean"
+  },
+  {
+    "path": "status.tick",
+    "kind": "Read",
+    "signature": "() -> number"
+  },
+  {
+    "path": "status.inGame",
+    "kind": "Read",
+    "signature": "() -> boolean"
+  },
+  {
+    "path": "status.tile",
+    "kind": "Read",
+    "signature": "() -> (number?, number?, number?)"
+  },
+  {
+    "path": "status.runEnergy",
+    "kind": "Read",
+    "signature": "() -> number"
+  },
+  {
+    "path": "status.runEnabled",
+    "kind": "Read",
+    "signature": "() -> boolean"
+  },
+  {
+    "path": "status.inCombat",
+    "kind": "Read",
+    "signature": "() -> boolean"
+  },
+  {
+    "path": "status.animating",
+    "kind": "Read",
+    "signature": "() -> boolean"
+  },
+  {
+    "path": "status.name",
+    "kind": "Read",
+    "signature": "() -> string?"
+  },
+  {
+    "path": "walk.to",
+    "kind": "Await",
+    "signature": "(x: number, z: number, level: number, options: WalkOptions?) -> WalkResult"
+  },
+  {
+    "path": "walk.near",
+    "kind": "Await",
+    "signature": "(x: number, z: number, level: number, radius: number, options: WalkOptions?) -> WalkResult"
+  },
+  {
+    "path": "walk.nearestBank",
+    "kind": "Request",
+    "signature": "() -> ()"
+  },
+  {
+    "path": "bank.openNearest",
+    "kind": "Await",
+    "signature": "() -> BankResult"
+  },
+  {
+    "path": "bank.depositAll",
+    "kind": "Await",
+    "signature": "() -> BankResult"
+  },
+  {
+    "path": "bank.close",
+    "kind": "Await",
+    "signature": "() -> BankResult"
+  },
+  {
+    "path": "bank.openBooth",
+    "kind": "Request",
+    "signature": "(x: number, z: number, level: number, id: number, options: OpenBoothOptions?) -> ()"
+  },
+  {
+    "path": "bank.openStand",
+    "kind": "Request",
+    "signature": "(x: number, z: number, level: number, kind: string, options: OpenStandOptions?) -> ()"
+  },
+  {
+    "path": "bank.closeNow",
+    "kind": "Request",
+    "signature": "() -> ()"
+  },
+  {
+    "path": "bank.setNoteMode",
+    "kind": "Request",
+    "signature": "(on: boolean) -> ()"
+  },
+  {
+    "path": "bank.deposit",
+    "kind": "Request",
+    "signature": "(name: string) -> ()"
+  },
+  {
+    "path": "bank.withdraw",
+    "kind": "Request",
+    "signature": "(name: string, action: string) -> ()"
+  },
+  {
+    "path": "bank.withdrawX",
+    "kind": "Request",
+    "signature": "(request: WithdrawXRequest) -> ()"
+  },
+  {
+    "path": "bank.generation",
+    "kind": "Read",
+    "signature": "() -> number"
+  },
+  {
+    "path": "dialog.continue",
+    "kind": "Request",
+    "signature": "() -> ()"
+  },
+  {
+    "path": "dialog.answer",
+    "kind": "Request",
+    "signature": "(option: number) -> ()"
+  },
+  {
+    "path": "equipment.remove",
+    "kind": "Request",
+    "signature": "(name: string) -> ()"
+  },
+  {
+    "path": "equipment.wear",
+    "kind": "Request",
+    "signature": "(name: string) -> ()"
+  },
+  {
+    "path": "interface.button",
+    "kind": "Request",
+    "signature": "(component_id: number) -> ()"
+  },
+  {
+    "path": "inventory.option",
+    "kind": "Request",
+    "signature": "(name: string, option: number) -> ()"
+  },
+  {
+    "path": "inventory.useOn",
+    "kind": "Request",
+    "signature": "(source: string, target: string) -> ()"
+  },
+  {
+    "path": "loc.interact",
+    "kind": "Request",
+    "signature": "(tile: Tile, action: string) -> ()"
+  },
+  {
+    "path": "interact.npc",
+    "kind": "Request",
+    "signature": "(name: string, action: string, index: number?) -> ()"
+  },
+  {
+    "path": "interact.loc",
+    "kind": "Request",
+    "signature": "(x: number, z: number, level: number, action: string, id: number) -> ()"
+  },
+  {
+    "path": "interact.obj",
+    "kind": "Request",
+    "signature": "(x: number, z: number, level: number, action: string, id: number) -> ()"
+  },
+  {
+    "path": "interact.player",
+    "kind": "Request",
+    "signature": "(name: string, action: string) -> ()"
+  },
+  {
+    "path": "interact.held",
+    "kind": "Request",
+    "signature": "(name: string, action: string, slot: number, target_item_id: number) -> ()"
+  },
+  {
+    "path": "interact.heldByName",
+    "kind": "Request",
+    "signature": "(name: string, action: string) -> ()"
+  },
+  {
+    "path": "route.inspect",
+    "kind": "Request",
+    "signature": "(from: Tile, to: Tile, options: InspectRouteOptions?) -> ()"
+  },
+  {
+    "path": "route.result",
+    "kind": "Read",
+    "signature": "() -> RouteInspectResult?"
+  },
+  {
+    "path": "puzzle.move",
+    "kind": "Request",
+    "signature": "(id: number, slot: number, component: number, generation: number) -> ()"
+  },
+  {
+    "path": "puzzle.board",
+    "kind": "Read",
+    "signature": "() -> PuzzleBoard?"
+  },
+  {
+    "path": "combat.fight",
+    "kind": "Await",
+    "signature": "(request: CombatRequest) -> CombatOutcome"
+  },
+  {
+    "path": "combat.neural",
+    "kind": "Await",
+    "signature": "(request: NeuralCombatRequest) -> NeuralCombatOutcome"
+  },
+  {
+    "path": "gather.run",
+    "kind": "Await",
+    "signature": "(settings: GatherSettings?) -> GatherOutcome"
+  },
+  {
+    "path": "questStatus",
+    "kind": "Read",
+    "signature": "(name: string) -> QuestStatusResult"
+  },
+  {
+    "path": "questPaths",
+    "kind": "Read",
+    "signature": "() -> { QuestPathRow }"
+  },
+  {
+    "path": "questProgress",
+    "kind": "Await",
+    "signature": "(quest: string) -> QuestProgressOutcome"
+  },
+  {
+    "path": "stat",
+    "kind": "Read",
+    "signature": "(skill: string) -> StatRow?"
+  },
+  {
+    "path": "inventory.items",
+    "kind": "Read",
+    "signature": "() -> { ItemRow }"
+  },
+  {
+    "path": "inventory.count",
+    "kind": "Read",
+    "signature": "(nameOrId: string | number) -> number"
+  },
+  {
+    "path": "inventory.free",
+    "kind": "Read",
+    "signature": "() -> number"
+  },
+  {
+    "path": "inventory.useOnLoc",
+    "kind": "Request",
+    "signature": "(itemNameOrId: string | number, locNameOrId: string | number, tile: Tile?) -> ()"
+  },
+  {
+    "path": "equipment.items",
+    "kind": "Read",
+    "signature": "() -> { ItemRow }"
+  },
+  {
+    "path": "equipment.count",
+    "kind": "Read",
+    "signature": "(nameOrId: string | number) -> number"
+  },
+  {
+    "path": "bank.count",
+    "kind": "Read",
+    "signature": "(nameOrId: string | number) -> number?"
+  },
+  {
+    "path": "npcs",
+    "kind": "Read",
+    "signature": "(filter: EntityFilter?) -> { NpcRow }"
+  },
+  {
+    "path": "locs",
+    "kind": "Read",
+    "signature": "(filter: EntityFilter?) -> { LocRow }"
+  },
+  {
+    "path": "ground",
+    "kind": "Read",
+    "signature": "(filter: EntityFilter?) -> { GroundRow }"
+  },
+  {
+    "path": "walkable",
+    "kind": "Read",
+    "signature": "(x: number, z: number, level: number?) -> boolean"
+  },
+  {
+    "path": "team.join",
+    "kind": "Request",
+    "signature": "(roster: { string }) -> TeamSeat?"
+  },
+  {
+    "path": "team.leave",
+    "kind": "Request",
+    "signature": "() -> ()"
+  },
+  {
+    "path": "team.lead",
+    "kind": "Request",
+    "signature": "() -> ()"
+  },
+  {
+    "path": "team.state",
+    "kind": "Read",
+    "signature": "() -> TeamState?"
+  },
+  {
+    "path": "team.signal",
+    "kind": "Request",
+    "signature": "(kind: string, value: any, options: SignalOptions?) -> ()"
+  },
+  {
+    "path": "team.get",
+    "kind": "Read",
+    "signature": "(kind: string, roleOrAll: (number | \"team\")?) -> any"
+  },
+  {
+    "path": "shop.buy",
+    "kind": "Await",
+    "signature": "(request: ShopBuyRequest) -> ShopBuyResult"
+  },
+  {
+    "path": "acquire",
+    "kind": "Await",
+    "signature": "(item: string, quantity: number?, opts: AcquireOptions?) -> AcquireResult"
+  },
+  {
+    "path": "can_acquire",
+    "kind": "Await",
+    "signature": "(item: string, quantity: number?, opts: AcquireOptions?) -> AcquireResult"
+  }
+]
