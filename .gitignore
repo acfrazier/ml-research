@@ -22,3 +22,4 @@ paper/*/*.log
 paper/*/*.out
 paper/*/*.synctex.gz
 paper/*/main.pdf
+paper/*.tar.gz
