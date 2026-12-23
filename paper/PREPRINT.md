@@ -1,18 +1,21 @@
-# Carve, Compile, Link: Zero-Retraining Multi-Skill Weight-Space Programming via Vacant MoE Slots and `SwiGLU` $\beta$-Gauge Hardware Interrupts
+# Carve, Compile, Link, Localize: Weight-Space Programming and Out-of-Core Causal Localization from 1.85k Analytical PDEs to 550B Frontier MoEs
 
-**Indie Empirical Technical Report — December 2026**  
-**Code, Unit Tests (`31/31`), & Reproducible Scripts:** [`ml-research`](../README.md) · **ArXiv-Ready LaTeX Source:** [`paper/main.tex`](main.tex)
+**Indie Empirical Technical Report (v2) — December 2026**  
+**Code, Unit Tests (`40/40`), & Reproducible Scripts:** [`ml-research`](../README.md) · **ArXiv-Ready LaTeX Source:** [`paper/main.tex`](main.tex)
 
 ---
 
 ## Abstract
 
-Adapting deployed neural networks via global gradient fine-tuning or dense Low-Rank Adaptation (LoRA) conflates *where* a capability lives with *how* to update it, triggering catastrophic forgetting, collaborator-voice drift, and destructive multi-adapter interference upon merging. We investigate an alternative systems paradigm — **weight-space compilation** — built on three composable primitives: (1) **fast causal localization and zero-SGD core carving**, (2) **frozen-core compilation into disjoint vacant neuron slots**, and (3) **zero-retraining closed-form cartridge linking (`ld.nn`)**.
+Adapting deployed neural networks via global gradient fine-tuning or dense Low-Rank Adaptation (LoRA) conflates *where* a capability lives with *how* to update it, triggering catastrophic forgetting, collaborator-voice drift, and destructive multi-adapter interference upon merging. We investigate an alternative systems paradigm — **weight-space compilation** — uniting (1) **fast 1-pass causal localization** (scaling out-of-core to 550B checkpoints), (2) **zero-SGD core carving and frozen-core compilation into disjoint vacant neuron slots**, (3) **zero-retraining closed-form cartridge linking (`ld.nn` + `SwiGLU` $\beta$-Gauge)**, and (4) **bottom-up analytical PDE backbones** with zero buried readout MLPs.
 
-We validate this paradigm across three orders of model scale and four real hardware specimens:
-1. **Autonomous Black-Box Recursive Self-Improvement (`701k`-param real PPO `RLG3` combat GRU):** Active counterfactual boundary probing (`18 ms`, `33` lever queries) eliminates `225/225` spurious pathfinding shortcuts. In an autonomous closed-loop 4-boss simulator with zero rule labels, action hints, or lag hints, our weight-space RSI loop lifts unseen 400-fight win rate from **`42.5% → 89.75%`** (beating human-engineered circuits at `77.5%`, PPO RL at `43.5%`, and AdamW RSI at `48.25%`) while modifying only **`263`** active parameters at **`11.7×` fewer FLOPs** than AdamW RSI.
-2. **Frontier FP4 & Hybrid-LoRA Forensics (`3.83M` real FP4 MoE neurons + live `Qwen4-35B-A3B` Metal):** We causally reproduce the `basalt#3690` exact-zero `w2` phenomenon and prove a **Two-Factor Law** (requiring both shared-neuron FP4 block quantization along `in_features` and a hard-zero activation dead zone), then introduce an **E8M0-ceiling-safe** dead-`w2` compiler (`0` frozen neighbor weights corrupted on MXFP4 re-quantization vs. `34,887` for unclamped FP32). On live `Qwen4-35B-A3B`, a 10-arm scale-preserving GGUF LoRA surgery factorial reveals an **Early-Layer Voice-Killer Law**: freezing `L0–L19` and excising fragile DeltaNet projections (`late_only_r8`, `7.6 MB`) slashes collaborator-voice KL divergence **`6.26×`** (`1.365 → 0.218` nats, `3.20×` higher `OMP/VoiceKL` efficiency) with `$0` retraining.
-3. **Real 7B Pretrained MoE Scaling (`allenai/OLMoE-1B-7B-0125-Instruct`, `K = 1 → 8`, Adversarial Siblings & 4-Bit Survival):** We uncover why standard zero-centered Cholesky carving degrades executable code generation (`0/8` Python `pass@1`) and show that **Delta-Ridge Cholesky** (`||W_S - W_orig_S||²`) preserves **`6/8 (75%)`** executable Python `pass@1` at `35%` MoE cut (`4.67B` BF16 / `~2.4 GB` 4-bit, `366,592` exact-zero vacant slots, `+0.119` Core NLL, `0` SGD). Scaling conditional `SwiGLU` cartridges from `K = 2` to `K = 8` exposes two mechanistic failure modes — **`SwiGLU` negative-well summation (`silu(-1.28) = -0.278`)** and the **Token-0 autoregressive bootstrapping paradox** — which we resolve via exact zero-retraining **`SwiGLU` $\beta$-Gauge Rescaling** (`w_gate *= β, w_up /= β`) and a closed-form **Target-Value Ridge Cartridge Linker (`ld.nn`, `3.9 s`, `0` SGD, `0` raw data, `W_down` untouched)**. Across `K = 8` independently compiled skills containing **3 adversarial near-neighbor sibling pairs** (exact matched `4.19M` trainable params/skill), our linked vacant-slot model achieves **`0.278` held-out NLL (`2.85×` lower than NeurIPS'23 LoRA TIES `0.791`)**, **`52.0%` API recall** (vs. TIES `35.2%`, `1/√K` `45.5%`, Sum `0.0%`), **`0.0%` adversarial sibling cross-bleed** (vs. `37.5%–50.0%` for LoRA on `K = 2` siblings), **`0.0058` nats Voice KL (`98.4%` argmax match — `61×` cleaner than TIES)**, and **`7/8 (87.5%)` executable Python `pass@1`** while **every LoRA merge baseline drops to `0/8`**. Under post-merge **4-bit MLX quantization (`~2.4 GB`)**, all 8 linked cartridges survive intact (`51.4%` API = `98.8%` of BF16, `0.0%` bleed, `0.000` extra Voice KL over the empty 4-bit core, and **`5/8` executable Python** vs. 4-bit LoRA TIES **`0/8`**).
+We validate this paradigm across **five orders of model scale** (`1.85k` → `701k` → `7B` → `35B` → `~550B`) on real hardware:
+1. **Autonomous Black-Box RSI (`701k` real PPO `RLG3` GRU):** Active counterfactual probing (`18 ms`, `33` lever queries) eliminates `225/225` spurious shortcuts and lifts unseen 400-fight win rate **`42.5% → 89.75%`** (beating human circuits `77.5%`, PPO `43.5%`, AdamW RSI `48.25%`) modifying **`263`** params at **`11.7×` fewer FLOPs**.
+2. **Frontier FP4 & Hybrid-LoRA Forensics (`3.83M` FP4 MoE neurons + live `35B Qwen4`):** Establishes the **Two-Factor `basalt#3690` Law**, **E8M0-ceiling-safe** compilation (`0` corrupted neighbors vs. `34,887`), and the **Early-Layer Voice-Killer Law** (`late_only_r8` cuts Voice KL **`6.26×`**, `1.365 → 0.218` nats, `$0` retrain).
+3. **Real 7B `OLMoE` (`K = 1 → 8`, Real Rust VM, 4-Bit Survival):** **Delta-Ridge Cholesky** (`35%` cut, `4.67B`, `6/8` Python), **`SwiGLU` $\beta$-Gauge Rescaling**, and **`ld.nn`** (`3.9 s`, `0` SGD) achieve **`0.278` NLL (`2.85×` < TIES), `52.0%` API, `0.0%` sibling bleed, `0.0058` Voice KL (`61×` < TIES), `7/8` Python** (all LoRAs `0/8`), surviving **4-bit (`~2.4 GB`)** (`51.4%` API, `5/8` Python vs. `0/8`). On `160` real-VM-verified `274bot` Luau v2 scripts (`73/73` live APIs), `vacant_monolithic_4bit` hits **`3.5×` real-VM zero-error execution** (`7/32` vs. `2/32` LoRA) and **`67.5×` cleaner BF16 Voice KL** (`0.0006` vs. `0.0405`).
+4. **35B `Qwen4-35B-A3B` Scaling Laws (Stage 7, `0%` DeltaNet/L0–31 mutated):** Discovers (i) **Surgical `6.25%` Micro-Carving** (`65.5k` slots, `0.33%` err, **Voice KL `0.00271` — `41×` cleaner than `25%` carving**), (ii) **Wide-Allocation Routing Coverage** (`128×4` = `94.7%` cov beats matched Shared-Expert LoRA on real `mlua` T2 compile **`16/32` vs. `13/32`** and API **`67.0%`** while keeping Voice KL **`18.3×–140×` cleaner** via zero-retraining $\beta \in [1.25, 2.0]$), and (iii) the **Coherent-Ensemble `1/K` Law** (`1/√8 → 1/8` with `0s` retrain jumps `T1 1→17/32`, `T2 0→12/32`, `API 28.5%→58.2%`), unifying Stages 5–7 into a three-regime superposition diagram.
+5. **Bottom-Up Analytical $S^2$ PDE & Grand Unification (Stage 8A–8B):** A **`1,847`-param** zero-spatial-parameter $D_4$ Green's-function + Open-Top $S^2$ Spinor PDE (`69×` smaller than `128k` ConvResNet) achieves **`Test R² = 0.9549` & `65.8%` real Othello arena (`+9.0d`)** vs. ConvResNet `38.3%` (`-5.8d`), collapsing buried nonlinear readout residual **`4.2×`**. Freezing this `1.85k` PDE and compiling `4` `SwiGLU` $\beta$-Gauge exception cartridges (`3,183p`, `0.65 ms` link) holds **`Base R² = 0.9966`**, cuts **Exc MSE `9.5×` (`96.5%` sign)**, cuts sibling bleed **`32×–34×`**, and unmounts bit-exactly (`0.00e+00`).
+6. **Out-of-Core Streaming & 1-Pass Causal Localization up to `~550B` `DeepSeek-V4.1-Flash` (Stage 9A–9B):** Combining Substrate-style layer-major streaming (`5.40%` of `510.3 GB` read, `0.25 MB` of `200 GB` Engram, `93.7%` cache hit, `40.2 GB` RSS) with 1-pass reverse causal pullback (`D_hat`) predicts exact counterfactual expert suppression (`D_exact`) at **`85×–155×` speedup**: **`r = 0.984, ρ = 0.979`** on 35B Qwen4 real `274bot` Luau hallucinations (vs. route freq `-0.22`), and **`r = 0.912, ρ = 0.886, 100%` Top-5 recall** down to mid-depth `L18` on 550B DeepSeek (`19.8 s`, `0 GB` SMB) and **`r = 0.900, ρ = 0.956`** on `6EQUJ5` Wow! (vs. freq `-0.422`, `0%` top-5). Zero-write 8-neuron edits in `1` winning expert shift margins **`+3.19` logits** (`VKL 0.00036`) on 35B and **`+4.745` logits** (`0.000000` Japan KL) touching **`0.000007%`** of 550B.
 
 ---
 
@@ -237,34 +240,120 @@ Three concrete scientific takeaways emerge directly from real-VM execution:
 3. **The Shared-Prefix Subspace Separability Law for `ld.nn`:** Whereas contrastive `1-vs-(K-1)` linking cleanly separates *distinct* APIs (Stage 5), splitting a *single shared-prefix API* (identical system prompt + `manifest { apiVersion = 2 }` header across all 8 sub-cartridges) causes `7:1` negative repulsion to close all 8 gates (`0/32` T1, `3.4%` API, `VKL 0.0010`). Replacing repulsive linking with **zero-SGD cooperative `1/√K + β = 3.0`** (`vacant_modular_k8_coop`) immediately recovers **`23/32` (`72%`) valid manifests, `55.2%` API recall, `VKL 0.0011` (`135×` cleaner than LoRA), and `7/8` (`87.5%`) executable Python**, while both `1/√K` and NeurIPS'23 `TIES` LoRA collapse completely (`0/32`, `0.0%` API, `1–2/8` Python). One cohesive API surface belongs in one cohesive Vacant-Expert Cartridge; `ld.nn` composes distinct skill surfaces.
 
 ![Stage 6 Real-World 274bot L2 Strategist Results](figures/fig4_stage6_274bot_l2.png)
-*Figure 4: Stage 6 real-world `274bot` L2 Strategist (`160` real-VM-verified Luau v2 scripts, `73/73` live APIs) on carved `4.67B` `OLMoE`: (A) Real Rust 4-tier verifier ladder; (B) Skill NLL gain vs. Voice KL Pareto (`67.5×` cleaner); (C) Shared-prefix modular `K = 8` cooperative vs. repulsive merge ablation; (D) Deployable `~2.4 GB` 4-bit quantization survival (`3.5×` LoRA execution pass rate, `43%` fewer hallucinations).*
+*Figure 4: Stage 6 real-world `274bot` L2 Strategist (`160` real-VM-verified Luau v2 scripts, `73/73` live APIs) on carved `4.67B` `OLMoE`.*
+
+### 4.4 Stage 7: Scaling to Real 35B `Qwen4-35B-A3B` & Three Fine-Grained MoE Laws
+
+Scaling our exact `160`-script `274bot` L2 Strategist onto native 8-bit affine MLX **`Qwen4-35B-A3B`** (`40` layers × `256` routed experts, `d_ff = 512`, modifying **only `L32..L39`** with **`0%` DeltaNet, `0%` QSA attention, and `0%` `L0..31` mutated**) exposed three structural laws specific to fine-grained 256-expert MoEs (Table 5, Figure 4B):
+
+| Arm (`Qwen4-35B-A3B`, `L32..L39` Only, `0%` DeltaNet/L0–31) | Held-Out NLL ↓ | T1 Manifest ↑ | **T2 Compile ↑** | T3 Exec ↑ | **API Recall ↑** | Halluc ↓ | Core NLL | **Voice KL ↓ (Argmax)** | Exec Py ↑ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `base_qwen4_8bit` (zero-shot) | `0.910` | `0/32` | `0/32` | `0/32` | `26.9%` | `26/32` | `1.748` | `0.0000` (`100%`) | `8/8` |
+| `carved_L32_39_25pct` (empty, `262k` slots) | `0.940` | `0/32` | `0/32` | `0/32` | `32.9%` | `25/32` | `1.756` | `0.1113` (`87.5%`) | `8/8` |
+| `carved_L32_39_6pct` (empty, `65.5k` slots) | `0.922` | — | — | — | — | — | `1.760` | **`0.00271` (`97.7%`, `41×`!)** | — |
+| `vacant_L32_39_monolithic` (`32×16`, `63.8%` cov) | `0.495` | `19/32` | `8/32` | `2/32` | `50.1%` | **`12/32`** | `1.756` | `0.1115` (`85.9%`) | `8/8` |
+| `lora_L32_39_shared_expert` (`15.73M`, `100%` cov) | **`0.482`** | **`25/32`** | `13/32` | **`3/32`** | `65.7%` | `14/32` | `1.633` | `0.4509` (`78.1%`) | `8/8` |
+| `vacant_L32_39_modular_k8_coop` (`K=8, 1/√8`) | `0.955` | `1/32` | `0/32` | `0/32` | `28.5%` | `13/32` | `1.760` | `0.1174` (`87.5%`) | `8/8` |
+| **`vacant_L32_39_modular_k8_coh1_8` (`K=8, 1/8, 0s`)** | `0.613` | `17/32` | `12/32` | `1/32` | `58.2%` | `25/32` | `1.701` | `0.1118` (`87.5%`) | **`8/8`** |
+| **`vacant_L32_39_wide128x4_ep5` (`128×4`, `94.7%` cov, `β=1.25`)** | `0.596` | `23/32` | **`16/32`** | `2/32` | **`67.0%`** | `16/32` | **`1.698`** | **`0.0247` (`95.3%`, `18.3×`!)** | **`8/8`** |
+
+*Table 5: Stage 7 real-metal `Qwen4-35B-A3B` scaling (`results/stage7_qwen4_l2/summary.json`). At `β=2.0` (0s retrain), `wide128x4` hits Voice KL **`0.00321` (`140×` cleaner than Shared-Expert LoRA)**.*
+
+1. **Surgical Micro-Carving Law (`6.25%` beats `25%` by `41×`):** Because 256-expert MoEs have narrow experts (`d_ff = 512`), cutting `25%` imposed a `0.1113`-nat Voice KL floor; cutting only `6.25%` (`32` slots/expert = `65,536` total slots in `75.7s`, `0` SGD) cut recon error `3×` (`0.98% → 0.33%`) and slashed Voice KL **`41×` to `0.00271` nats (`97.7%` argmax)**.
+2. **Wide-Allocation Routing Coverage Law (`128×4` beats `32×16` AND beats Shared-Expert LoRA):** At matched `16.78M` params (`0.048%` of 35B), spreading slots shallow-and-wide (`128×4`) lifted router coverage from `63.8% → 94.7%`, beating matched `15.73M` Shared-Expert LoRA on real `mlua` T2 compilation (**`16/32` vs. `13/32`**) and API recall (**`67.0%`** #1 overall) while keeping Voice KL **`18.3×` cleaner at `β=1.25` (`0.0247` vs. `0.4509`)** and **`140×` cleaner at `β=2.0` (`0.00321`)** with zero runtime wrappers.
+3. **Coherent-Ensemble `1/K` Scaling Law (Three-Regime Superposition Diagram):** On `K=8` co-firing Luau cartridges sharing one syntax manifold, `1/√8` overshot the residual stream by `√8 ≈ 2.83×` (`T2 0/32`); switching `scale_down` to **`1/8`** with `0.0s` retraining immediately recovered **`T1 17/32, T2 12/32, API 58.2%, Py 8/8`**. Stages 5–7 thus define three superposition regimes: **orthogonal triggers → `ld.nn` (`scale=1`)**, **partially overlapping → `1/√K`**, **shared-manifold coherent → `1/K`**.
+
+![Stage 7 Qwen4-35B-A3B Scaling Laws](figures/fig4b_stage7_qwen4_35b.png)
+*Figure 4B: Stage 7 real-metal `Qwen4-35B-A3B` scaling: (A) `6.25%` micro-carving `41×` Voice KL drop; (B) Wide `128×4` beating matched-budget LoRA on T2 compile & API recall; (C) Zero-retraining $\beta$-Gauge Pareto dial (`18×–140×` cleaner); (D) Zero-retraining Coherent `1/8` rescue on `K=8` modular cartridges.*
 
 ---
 
-## 5. Discussion, Honest Limitations & Future Work
+## 5. Building From Nothing: Analytical $D_4$/$S^2$ PDEs & The Grand Unification (Stage 8)
+
+While Stages 1–7 operate top-down on pretrained networks, Stage 8 tests the dual bottom-up hypothesis inspired by `@cirnosad` (2026) and the Boundary-Value Episode functional: *can we replace buried spatial convolutions with exact zero-parameter symmetry Green's functions (`0%` buried readout MLP), and snap our exact same `SwiGLU` $\beta$-Gauge cartridges onto that frozen analytical core?*
+
+### 5.1 Stage 8A: Zero-Spatial-Parameter Analytical $S^2$ Spinor PDE on Real Othello
+
+On `3,200` train / `800` $D_4$-deduplicated held-out real $8\times 8$ Othello positions (depth-3 alpha-beta oracle + 60-game mirrored arena), we build `AnalyticalS2SpinorPDE` using exact $D_4$ Dirichlet/Neumann lattice Green's functions (`0` learned spatial weights!) feeding an open-top $S^2$ spinor readout (Table 6, Figure 5):
+
+| Model (`8×8` Real Othello, 60-Game Mirrored Arena) | Params | Test $R^2$ ↑ | Sign Acc ↑ | Arena Win % ↑ (`Margin`) | Direct H2H vs. ConvResNet |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `dense_mlp` | `131,713` | `0.8824` | `94.0%` | `50.0%` (`-1.2d`) | — |
+| `conv_resnet` (4-block 2D CNN) | `127,649` | `0.9218` | `95.6%` | `38.3%` (`-5.8d`) | — |
+| `analytical_s2_tiny` (**`0` spatial weights**) | **`623`** | `0.9517` | `96.9%` | `55.8%` (`+5.3d`) | — |
+| **`analytical_s2_open` (OURS, `69×` smaller)** | **`1,847`** | **`0.9549`** | **`97.4%`** | **`65.8%` (`+9.0d`)** | — |
+| **`analytical_bv_spinor` (OURS, BV functional)** | **`2,234`** | **`0.9531`** | **`97.0%`** | **`62.5%` (`+8.3d`)** | **`67.5%` (`+12.4d`; `78.3%` vs MLP)** |
+
+*Table 6: Stage 8A real $8\times 8$ Othello benchmark (`exp8a_othello_analytical_pde.json`).*
+
+A controlled **Unburying Twin Audit** (`Buried MLP 111,889p` vs. `Open-Top 13,249p`, `8.4×` smaller, `0%` buried readout) lifted `Test R²` (`0.9152 → 0.9405`), jumped linear probe readout (`0.8740 → 0.9325`), **collapsed nonlinear RBF residual `4.2×`** (`0.0426 → 0.0102`), lifted arena win rate **`+11.6` pts** (`36.7% → 48.3%`, `55.0%` H2H), and shifted the `Micro 0` corner-`a1` propagator from a localized dot to a board-wide standing wave (Figure 5).
+
+![Stage 8A Othello Analytical S2 PDE & Unburying Phase Transition](figures/fig5_stage8a_othello_pde_unburying.png)
+*Figure 5: Stage 8A real Othello benchmark: `1.85k` zero-spatial-param analytical $S^2$ PDE beats `128k` ConvResNet (`65.8%` vs. `38.3%`), and removing buried readout MLPs collapses nonlinear RBF residual `4.2×`.*
+
+### 5.2 Stage 8B: The Grand Unification (Frozen Analytical PDE + `SwiGLU` $\beta$-Gauge Cartridges)
+
+In a 2D Tactical Hybrid world combining smooth Green's-function physics with `4` discrete non-smooth rule exceptions (including adversarial near-neighbor siblings `E1↔E2` and cross-modal `E3`), `analytical_pde_only` (`1,855p`) nails continuous physics (`Base R² = 0.9998`, `MSE 0.00005`) but misses discrete jumps (`Exc MSE = 0.672`, `50.2%` sign). Freezing the `1.85k` PDE (`0` backbone params mutated) and compiling `4` disjoint `SwiGLU` $\beta$-Gauge exception cartridges (`0.70s` compile, `0.65ms` closed-form `ld.nn` link, `3,183p` total = `41×` smaller than `131k` ConvResNet) achieves **`Base R² = 0.9966`** (`23.4×` lower Base MSE than blind `0.0257`, `59×` lower than Replay ConvResNet `0.0648`), **slashes Exc MSE `9.5×` → `0.0706`** (`3.25×` < Replay ConvResNet `0.2295`, `4.40×` < `152k` Dense MLP Joint Oracle `0.3108`, `14.3×` < Seq FT `1.0113`), hits **`96.5%` Exc Sign Acc** (vs. `80.2%`/`73.0%`/`50.0%`), cuts `E1↔E2` sibling cross-bleed **`32×–34×`** (`0.066 → 0.002`), and unmounts bit-exactly (`0.00e+00`, Figure 6). As an honest negative control on real Othello, when residual error is genuine depth-3 lookahead search rather than a static feature-gated rule, `β`-Gauge slots remain safely silent (`0.00148` drift) instead of corrupting the base model.
+
+![Stage 8B Grand Unification](figures/fig6_stage8b_grand_unification.png)
+*Figure 6: Stage 8B Grand Unification: frozen `1.85k` analytical $S^2$ PDE + 4 linked `SwiGLU` $\beta$-Gauge exception cartridges (`3,183p`) beats `131k–152k` joint/replay baselines while cutting sibling bleed `32×–34×` and staying silent on non-static lookahead search.*
+
+---
+
+## 6. Out-of-Core Streaming & 1-Pass Causal Localization up to `~550B` Parameters (Stage 9)
+
+To scale causal localization ("*where* to edit") beyond single-GPU memory limits, we unite `HarleyCoops/Substrate`'s divided-memory layer-major streaming and observable routing (Cooper, 2026) with our **1-pass reverse causal pullback**: differentiating a decision functional $F(\text{logits})$ w.r.t. zero residual deltas $\delta_\ell$ after every MoE block yields exact first-order counterfactual suppression estimates $\hat{D}(\ell, e) = \langle c_{\ell,e},\, \partial F/\partial \delta_\ell \rangle$ for **all $L \cdot k$ active experts simultaneously in ONE backward pass** (instead of `240–304` counterfactual replays), plus exact additive within-expert neuron attribution $\sum_j \hat{D}_{\text{neuron}}(\ell,e,j) = \hat{D}(\ell,e)$.
+
+We evaluate on **two real frontier MoEs** on a single 128 GB Mac (100% read-only on `/Volumes/data/model_weights`): (A) **`Qwen4-35B-A3B`** (`40L × 256E = 10,240` experts, `top-8`) and (B) **`~550B DeepSeek-V4.1-Flash-1214`** (`510.3 GB` on SMB NAS, `40L × 384` native FP4 `ue8m0` experts = **`15,360` experts**, `top-6`, 20-iter Sinkhorn HC, YaRN compressed sparse attention + `attn_sink`, and two `100 GB` Engram tables streamed lazily via `safe_open` + `64 GB` `PackedTensorLRU` in **`40.2 GB` peak RSS**; Table 7, Figure 7):
+
+| Specimen & Fault Line | Streamed Disk / Cache | 1-Pass Wall (`Speedup`) | **1-Pass `D_hat` vs. `D_exact` ($r$ / $\rho$)** | Top-5 Rec / Sign-10 | vs. Route Freq $r$ | vs. Norm $r$ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **35B Qwen4** `274bot` Luau (`api.rip` vs `combat`) | Resident MLX | **`0.51s`** | **`0.9844` / `0.9790`** *(L32..39)* | `80%` / `100%` | `-0.2225` | `0.8116` |
+| **35B Qwen4** `6EQUJ5` Wow! (`'6'` vs `'U'`) | Resident MLX | **`0.25s` (`155×`)** | **`0.8606` / `0.5139`** *(L32..39)* | `60%` / `90%` | `0.1400` | `0.1612` |
+| **35B Qwen4** `19×23` / `17×23` (`L32:E135` `+7.13`) | Resident MLX | **`0.11s` (`112×`)** | **`0.8589` / `0.9714`** *(19×23)* | `80%` / `100%` | `-0.0317` | `0.6115` |
+| **`~550B` DeepSeek-V4.1** `France` (`Paris 82.7%`) | **`27.6 GB` (`5.4%`)** | **`19.8s` (`84.7×`, `0 GB`)** | **`0.9120` / `0.8857`** *(ALL L0..39!)* | **`100%` / `100%`** | `0.4710` | `-0.1525` |
+| **`~550B` DeepSeek-V4.1** `6EQUJ5` Wow! (`U` vs `6`) | **`29.9 GB` (`5.9%`, `0.25 MB` Engram)** | `19.5s` *(L30..39)* | **`0.8998` / `0.9559`** *(ALL L0..39!)* | `60%` / **`100%`** | **`-0.4218`** *(`0%`)* | `0.4956` |
+
+*Table 7: Stage 9A & 9B 1-pass reverse causal pullback vs. exact Substrate counterfactual suppression (`identity_err = 0.00e+00` across all runs).*
+
+Four findings stand out across 35B and 550B scale:
+1. **Hybrid vs. Pure-Attention Depth Horizon Law:** On `Qwen4-35B-A3B` (75% custom-kernel `GatedDeltaNet` with cut VJP), 1-pass pullback is ultra-accurate in late decision layers `L32..39` (`r = 0.86–0.98`, nailing `#1–#3` Luau hallucination experts including `L39:E12` with `freq = 0.01`) but attenuates below `L20`. On pure-attention **`550B DeepSeek-V4.1-Flash`**, gradient flow remains non-vanishing down to `L0` (`0.50 → 2.30 → 0.53`), achieving **`100%` Top-5 Recall all the way to mid-depth `L18:E147`** (`D_exact = -1.19`) and catching mid-depth `flip = True` experts (`L28:E48`, `L27:E126`).
+2. **Adaptive Cache Transfer (`Japan → ' Tokyo' 83.1%`):** Immediately after `France`, `Japan` achieved a **`93.7%` RAM cache hit rate**, reading just **`1.43 GB / 510.3 GB` (`0.28%`!)** over SMB.
+3. **Revisiting-Expert Computation Dominance (`EXPERT-CONTRIBUTION.md`):** Exact `c_B - c_A = g_B(y_B - y_A) + (g_B - g_A)y_A` decomposition across `158–267` shared `(L, E)` pairs proves **`79.7%–84.5%`** of expert output change comes from changed computation `Δy` (not router gain `Δg`, identity error `< 7.1e-6`).
+4. **Within-Expert Causal Sparsity & Zero-Write 8-Neuron Surgical Edits:** Inside winning experts, just **`5.7%–12.3%`** of neurons carry 50% of causal mass (`131/2,304` FP4 neurons in `550B L36:E130`, `sum_j` rel err `1.14e-6`, `0` dead `w2` neurons). Editing **only 8 neurons in 1 single expert** shifted `U vs 6` margin **`+3.19` logits** with **Voice KL `0.000360` (`98.44%` argmax)** on 35B Qwen4 (`0.000047%` of params), and **`+4.745` logits** with **`0.000000` Japan control KL** on **`550B DeepSeek-V4.1`** (`40,960` params = **`0.000007%`** of 550B, zero bytes written to NAS!).
+
+![Stage 9 Substrate-Style Streaming & 1-Pass Causal Localization (35B -> 550B)](figures/fig7_stage9_causal_localization.png)
+*Figure 7: Stage 9 dual-scale causal localization (`35B Qwen4 → ~550B DeepSeek-V4.1`): (A) 1-pass `D_hat` vs. exact `D_exact`; (B) Dominance over route frequency & output norm; (C) Revisiting-expert `c_B - c_A` decomposition & 550B streaming footprint; (D) Within-expert causal sparsity & zero-write 8-neuron surgical edits.*
+
+---
+
+## 7. Discussion, Honest Limitations & Future Work
 
 To keep claims strictly calibrated to measured evidence:
 
 1. **The `K = 4` Greedy Recall Nuance:** On `K4_mixed`, `vacant_slot_linked` still achieves the lowest NLL (`0.239` vs. `0.293 / 0.336`), `0.0%` sibling bleed (vs. blind `25.0%`), and `107×` less Voice KL (`0.0032` vs. `0.342`), yet `lora_full_sqrt/ties` briefly edge ahead on greedy API recall (`65.0%/62.3%` vs. `43.0%`) before dropping below `vacant_slot_linked` at `K = 8` (`45.5%/35.2%` vs. `52.0%`) and losing `100%` of executable Python (`0/8`).
-2. **Base-Model Capacity Ceiling on 700-Token Typed Scripts & Next Scaling Step:** Stage 6 solved the 8-example data bottleneck with `160` real-VM-verified scripts (`73/73` live APIs) and proved `2.5×–3.5×` higher real-VM execution than Backbone LoRA with `67.5×` lower Voice KL — while also revealing the inherent coding ceiling of a 2024 `1B`-active base model (`OLMoE`, `21.9%` zero-error execution on 700-token typed scripts). Scaling this exact verified `160`-script corpus and 4-tier Rust VM oracle onto stronger modern MoEs (`Qwen4-35B-A3B` and `Inkling-2-Mini` unlooped exit layers `L18–L23`) is the direct path to production `80%+` real-VM execution.
-3. **Practical Architecture Split (RAG vs. Sparse LoRA vs. Vacant-Slot Cartridges):** Giant encyclopedic lookup tables (e.g., hex trap tables, game item IDs) belong in external RAG/MCP tools, not weights; broad stylistic fluency across thousands of examples suits late-layer non-DeltaNet sparse LoRA (Stage 4B-2); cohesive custom API surfaces, behavioral reflexes, and composable multi-skill cartridges without voice or code collateral belong in **disjoint vacant-slot cartridges** (linked via `ld.nn` across distinct surfaces or cooperative `1/√K + β` across shared-prefix sub-cartridges).
+2. **SFT Ceiling on Real-VM Tier 3–4 Execution (`Stage 7 Qwen4`):** While `128×4` wide allocation on 35B Qwen4 beat matched Shared-Expert LoRA on real `mlua` T2 compilation (`16/32` vs. `13/32`) and API recall (`67.0%`) with `18×–140×` cleaner Voice KL, pure 128-script SFT still sits at `T3 = 2–3/32` and `T4 = 0/32` across *all* arms (including LoRA). Verifier-in-the-loop RL/GRPO or rejection sampling *inside those exact frozen-core `128×4` vacant slots* is the direct next step to push L2 execution toward `80%+`.
+3. **Out-of-Core Backward Cache Spill (`Stage 9B 550B`):** For 6-token prompts, 40-layer 550B reverse pullback stays 100% in RAM (`19.8s`); for 20-token prompts touching `~60–70` experts/layer, layers `L20 → L0` spill past a `64 GB` RAM cache onto local NVMe (`1,180s` total, though late layers `L30..39` still run in `19.5s` with `0 GB` SMB reads).
+4. **Practical Architecture Split:** Giant lookup tables belong in external RAG/MCP tools; broad stylistic shifts suit late-layer non-DeltaNet LoRA; continuous symmetric spatial physics belongs in zero-spatial-param analytical PDE backbones; and cohesive APIs, behavioral reflexes, and discrete rule exceptions belong in **disjoint `SwiGLU` $\beta$-Gauge vacant-slot cartridges** (linked via `ld.nn` / `1/√K` / coherent `1/K` depending on subspace overlap).
 
 ---
 
-## 6. Conclusion & Reproducibility
+## 8. Conclusion & Reproducibility
 
-Treating neural specialization as **Carve → Compile → Link (`ld.nn`)** replaces destructive global gradient updates with a deterministic, hardware-compatible weight-space toolchain. Every experiment, JSON log, figure, dataset verification receipt, and invariant in this report is reproducible from a single repository (`uv sync && uv run pytest -v` verifies all **`31/31`** unit tests covering Stages 1A–5; `uv run python -m ml_research.experiments.plot_stage5_figures` and `plot_stage6_figure` regenerate all five figures directly from saved JSON artifacts).
+Across five orders of model scale (`1.85k` analytical PDE → `701k` RLG3 → `7B` OLMoE → `35B` Qwen4 → **`~550B` DeepSeek-V4.1-Flash**), treating neural adaptation as **Localize → Carve → Compile → Link (`ld.nn`)** replaces destructive global gradient fine-tuning with a deterministic, hardware-compatible weight-space toolchain. Every experiment, JSON log, figure, and invariant in this report is reproducible from a single repository (`uv sync && uv run pytest -v` verifies all **`40/40`** unit tests across Stages 1A–9B).
 
 ---
 
 ## References
 
+- `basalt` Issue #3690 (2026). *1,273,614 exact-zero `w2` dead neurons in Mistral 5 Nano 95B*. `github.com/jesdga95/basalt/issues/3690`.
+- `cirnosad` (2026). *Zero-Spatial-Parameter Analytical $D_4$/$S^2$ PDEs, Unburying Readouts, and Boundary-Value Episodes*. Open empirical research notes.
+- Cooper, C. H. (2026). *Substrate: Observable Expert Routing, Layer-Major Prefill, and Adaptive Memory Placement for 284B MoE Inference*. `github.com/HarleyCoops/Substrate`.
 - Frantar, E., & Alistarh, D. (2023). *SparseGPT: Massive Language Models Can Be Accurately Pruned in One-Shot*. ICML 2023.
 - Hu, E. J., Shen, Y., Wallis, P., Allen-Zhu, Z., Li, Y., Wang, S., Wang, L., & Chen, W. (2022). *LoRA: Low-Rank Adaptation of Large Language Models*. ICLR 2022.
 - Ilharco, G., Ribeiro, M. T., Wortsman, M., Gururangan, S., Schmidt, L., Hajishirzi, H., & Farhadi, A. (2023). *Editing Models with Task Arithmetic*. ICLR 2023.
 - Muennighoff, N., Soldaini, L., Groeneveld, D., Lo, K., Morrison, J., Min, S., Shi, W., Walsh, P., Tafjord, O., Lambert, N., Gu, Y., Arora, S., Bhagia, A., Schwenk, D., Wadden, D., Wettig, A., Hui, B., Dettmers, T., Kiela, D., Farhadi, A., Smith, N. A., Koh, P. W., Singh, A., & Hajishirzi, H. (2025). *OLMoE: Open Mixture-of-Experts Language Models*. ICLR 2025.
 - Rouhani, B. D., Zhao, R., More, A., Hall, M., Khodamoradi, A., Deng, S., Choudhary, D., Cornea, M., Dellinger, E., Denolf, K., Dusan, S., Elango, V., Golub, M., Heinecke, A., James-Roxby, P., Jani, D., Kolhe, G., Langhammer, M., Li, A., Melnick, L., Mesmakhosroshahi, M., Rodriguez, A., Schulte, M., Shafipour, R., Shao, L., Siu, M., Dubey, P., Micikevicius, P., Naumov, M., Verilee, C., Wittig, R., Burger, D., & Chung, E. (2023). *Microscaling Data Formats for Deep Learning*. arXiv:2310.10537.
 - Shazeer, N. (2020). *GLU Variants Improve Transformer*. arXiv:2002.05202.
-- Yadav, P., Tam, D., Choshen, L., Raffel, C., & Bansal, M. (2023). *TIES-Merging: Resolving Interference When Merging Models*. NeurIPS 2023.
-- `basalt` Issue #3690 (2026). *1,273,614 exact-zero `w2` dead neurons in Mistral 5 Nano 95B*. `github.com/jesdga95/basalt/issues/3690`.
 - `shonuudle` / `ParkingSoman` (2026). *Consumer-Pullback Cholesky Core Carving (`Cale_Experimentation`)*. Open research notes.
+- Yadav, P., Tam, D., Choshen, L., Raffel, C., & Bansal, M. (2023). *TIES-Merging: Resolving Interference When Merging Models*. NeurIPS 2023.
