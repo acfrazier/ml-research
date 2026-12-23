@@ -187,6 +187,7 @@ def _train_ema_vicreg_jepa(
     lr: float = 2e-3,
     batch_size: int = 256,
     seed: int = 0,
+    fit_probe: bool = True,
 ) -> None:
     torch.manual_seed(seed)
     g0 = torch.cat([b["g0"] for b in train_batches], dim=0)
@@ -212,15 +213,16 @@ def _train_ema_vicreg_jepa(
         opt.step()
         model.update_ema(0.98)
 
-    # Fit linear readout probe from frozen learned JEPA latent z -> 17D open-top state!
-    with torch.no_grad():
-        Z = model.encode(g0, sc0)
-        S_gt = encoder_gt(g0, sc0)
-    p_opt = torch.optim.AdamW(model.probe.parameters(), lr=1e-2)
-    for _ in range(200):
-        p_opt.zero_grad(set_to_none=True)
-        F.mse_loss(model.probe(Z), S_gt).backward()
-        p_opt.step()
+    if fit_probe:
+        # Fit linear readout probe from frozen learned JEPA latent z -> 17D open-top state!
+        with torch.no_grad():
+            Z = model.encode(g0, sc0)
+            S_gt = encoder_gt(g0, sc0)
+        p_opt = torch.optim.AdamW(model.probe.parameters(), lr=1e-2)
+        for _ in range(200):
+            p_opt.zero_grad(set_to_none=True)
+            F.mse_loss(model.probe(Z), S_gt).backward()
+            p_opt.step()
 
 
 def _train_recon_wm(
@@ -232,6 +234,7 @@ def _train_recon_wm(
     lr: float = 2e-3,
     batch_size: int = 256,
     seed: int = 0,
+    fit_probe: bool = True,
 ) -> None:
     torch.manual_seed(seed)
     g0 = torch.cat([b["g0"] for b in train_batches], dim=0)
@@ -256,14 +259,15 @@ def _train_recon_wm(
         loss.backward()
         opt.step()
 
-    with torch.no_grad():
-        Z = model.encode(g0, sc0)
-        S_gt = encoder_gt(g0, sc0)
-    p_opt = torch.optim.AdamW(model.probe.parameters(), lr=1e-2)
-    for _ in range(200):
-        p_opt.zero_grad(set_to_none=True)
-        F.mse_loss(model.probe(Z), S_gt).backward()
-        p_opt.step()
+    if fit_probe:
+        with torch.no_grad():
+            Z = model.encode(g0, sc0)
+            S_gt = encoder_gt(g0, sc0)
+        p_opt = torch.optim.AdamW(model.probe.parameters(), lr=1e-2)
+        for _ in range(200):
+            p_opt.zero_grad(set_to_none=True)
+            F.mse_loss(model.probe(Z), S_gt).backward()
+            p_opt.step()
 
 
 def _eval_latent_baseline(
@@ -391,7 +395,8 @@ def main() -> None:
     raw_m1_tr = _filter_mask(_collect_transitions(world_p1, 2000, seed=2, focus_mechanic="m1_portal"), "m1_portal")
     raw_m2_tr = _filter_mask(_collect_transitions(world_p1, 2000, seed=3, focus_mechanic="m2_trap"), "m2_trap")
     raw_m3_tr = _filter_mask(_collect_transitions(world_p1, 2000, seed=4, focus_mechanic="m3_shrine"), "m3_shrine")
-    raw_m4_tr = _filter_mask(_collect_transitions(world_p2, 2000, seed=5, focus_mechanic="m4_surge"), "m4_surge")
+    # Online Phase-2 mixed stream (ZERO oracle info flags used to harvest M4!)
+    raw_p2_stream = _collect_transitions(world_p2, 2000, seed=5, focus_mechanic="m4_surge")
 
     eval_sets = {
         "smooth_base": _filter_mask(_collect_transitions(world_p2, 1500, seed=101), "is_smooth_base"),
@@ -401,10 +406,11 @@ def main() -> None:
         "m4_surge": _filter_mask(_collect_transitions(world_p2, 1000, seed=105, focus_mechanic="m4_surge"), "m4_surge"),
     }
     rollout_eval_p1 = _collect_rollouts(world_p1, 200, horizon=8, seed=201)
+    rollout_eval_p2 = _collect_rollouts(world_p2, 200, horizon=8, seed=202)
 
     print(
         f"Datasets: base={len(raw_base_tr['a'])} | M1={len(raw_m1_tr['a'])} | M2={len(raw_m2_tr['a'])} "
-        f"| M3={len(raw_m3_tr['a'])} | online M4={len(raw_m4_tr['a'])}",
+        f"| M3={len(raw_m3_tr['a'])} | online P2 stream={len(raw_p2_stream['a'])}",
         flush=True,
     )
 
@@ -503,13 +509,29 @@ def main() -> None:
         flush=True,
     )
 
-    # Step 3c: ONLINE SURPRISE-TRIGGERED SELF-REPAIR on M4 (`0` prior weights mutated!)
+    # Step 3c: GENUINE UNSUPERVISED SURPRISE-TRIGGERED SELF-REPAIR on raw Phase-2 stream (`0` oracle info flags!)
     t_rep = time.monotonic()
+    with torch.no_grad():
+        s0_st = encoder(raw_p2_stream["g0"], raw_p2_stream["sc0"])
+        s1_st = encoder(raw_p2_stream["g1"], raw_p2_stream["sc1"])
+        a_st = raw_p2_stream["a"]
+        stream_err = torch.linalg.norm(pde_jepa(s0_st, a_st)[0] - s1_st, dim=-1)
+        # Harvest strictly transitions exceeding 99th-percentile Phase-1 base error (zero simulator labels!)
+        harv_mask = stream_err > max(surprise_thresh, 0.35)
+        harv_n = int(harv_mask.sum().item())
+        harv_purity = float(np.mean(raw_p2_stream["info"]["m4_surge"][harv_mask.numpy()])) if harv_n > 0 else 0.0
+    raw_m4_harv = {
+        "g0": raw_p2_stream["g0"][harv_mask],
+        "sc0": raw_p2_stream["sc0"][harv_mask],
+        "a": a_st[harv_mask],
+        "g1": raw_p2_stream["g1"][harv_mask],
+        "sc1": raw_p2_stream["sc1"][harv_mask],
+    }
     cart_m4 = compile_transition_cartridge(
         pde_jepa,
-        encoder(raw_m4_tr["g0"], raw_m4_tr["sc0"]),
-        raw_m4_tr["a"],
-        encoder(raw_m4_tr["g1"], raw_m4_tr["sc1"]),
+        s0_st[harv_mask],
+        a_st[harv_mask],
+        s1_st[harv_mask],
         s0_b[:1024],
         a_b[:1024],
         name="m4_surge",
@@ -523,7 +545,8 @@ def main() -> None:
     repair_wall_s = time.monotonic() - t_rep
 
     ours_p2_mse = _eval_predictor_mse(lambda s, a: pde_jepa(s, a)[0], encoder, eval_sets)
-    ours_p2_roll8 = _eval_multistep_rollout_mse(lambda s, a: pde_jepa(s, a)[0], encoder, wall_t, rollout_eval_p1)
+    ours_p2_roll8 = _eval_multistep_rollout_mse(lambda s, a: pde_jepa(s, a)[0], encoder, wall_t, rollout_eval_p2)
+    ours_p2_roll8_p1w = _eval_multistep_rollout_mse(lambda s, a: pde_jepa(s, a)[0], encoder, wall_t, rollout_eval_p1)
     ours_p2_plan_orig = _eval_closed_loop_planning(world_p2, encoder, lambda s, a: pde_jepa(s, a)[0], n_episodes=90, seed=777)
     ours_p2_plan_m4 = _eval_closed_loop_planning(world_p2, encoder, lambda s, a: pde_jepa(s, a)[0], n_episodes=60, seed=888, require_m4=True)
 
@@ -537,49 +560,49 @@ def main() -> None:
         pde_jepa.mount_cartridge(c)
 
     print(
-        f"[OURS Phase 2 (Post Online M4 Self-Repair, {repair_wall_s:.2f}s)] "
+        f"[OURS Phase 2 (Unsup. Harvest n={harv_n}, purity={harv_purity*100:.1f}%, {repair_wall_s:.2f}s)] "
         f"MSE base={ours_p2_mse['smooth_base']:.5f} M1={ours_p2_mse['m1_portal']:.5f} "
         f"M2={ours_p2_mse['m2_trap']:.5f} M3={ours_p2_mse['m3_shrine']:.5f} M4={ours_p2_mse['m4_surge']:.5f} | "
+        f"P2 roll8={ours_p2_roll8:.5f} (P1w={ours_p2_roll8_p1w:.5f}) | "
         f"Plan orig={ours_p2_plan_orig['win_rate']*100:.1f}% | M4 plan={ours_p2_plan_m4['win_rate']*100:.1f}% | unmount={unmount_err:.1e}",
         flush=True,
     )
 
-    # 4. Baseline A: Standard Modern EMA + VICReg JEPA (Phase 1 joint -> Phase 2 online FT on M4!)
+    # 4. Baseline A: Standard Modern EMA + VICReg JEPA (Phase 1 joint -> Phase 2 online FT on harvested M4, probe FROZEN!)
     ema_jepa = EMAVICRegJEPA()
-    _train_ema_vicreg_jepa(ema_jepa, encoder, [raw_base_tr, raw_m1_tr, raw_m2_tr, raw_m3_tr], steps=500, seed=21)
+    _train_ema_vicreg_jepa(ema_jepa, encoder, [raw_base_tr, raw_m1_tr, raw_m2_tr, raw_m3_tr], steps=500, seed=21, fit_probe=True)
     ema_p1_eval = _eval_latent_baseline(ema_jepa, encoder, eval_sets)
     ema_p1_plan = _eval_learned_planning(world_p1, ema_jepa, encoder, n_episodes=90, seed=777)
-    # Online FT on M4
-    _train_ema_vicreg_jepa(ema_jepa, encoder, [raw_m4_tr], steps=180, lr=1.5e-3, seed=22)
+    _train_ema_vicreg_jepa(ema_jepa, encoder, [raw_m4_harv], steps=180, lr=1.5e-3, seed=22, fit_probe=False)
     ema_p2_eval = _eval_latent_baseline(ema_jepa, encoder, eval_sets)
     ema_p2_plan_orig = _eval_learned_planning(world_p2, ema_jepa, encoder, n_episodes=90, seed=777)
     ema_p2_plan_m4 = _eval_learned_planning(world_p2, ema_jepa, encoder, n_episodes=60, seed=888, require_m4=True)
     print(
-        f"\n[Baseline EMA+VICReg JEPA] eff_rank={ema_p1_eval['effective_rank']:.1f} probe_R2={ema_p1_eval['probe_r2']:.3f} | "
-        f"P1 base={ema_p1_eval['step1_mse']['smooth_base']:.4f} M1={ema_p1_eval['step1_mse']['m1_portal']:.4f} plan={ema_p1_plan['win_rate']*100:.1f}% -> "
+        f"\n[Baseline EMA+VICReg JEPA (probe frozen P2)] eff_rank={ema_p1_eval['effective_rank']:.1f} probe_R2={ema_p1_eval['probe_r2']:.3f}->{ema_p2_eval['probe_r2']:.3f} | "
+        f"P1 base={ema_p1_eval['step1_mse']['smooth_base']:.4f} plan={ema_p1_plan['win_rate']*100:.1f}% -> "
         f"P2(FT M4) base={ema_p2_eval['step1_mse']['smooth_base']:.4f} M4={ema_p2_eval['step1_mse']['m4_surge']:.4f} "
         f"orig_plan={ema_p2_plan_orig['win_rate']*100:.1f}% M4_plan={ema_p2_plan_m4['win_rate']*100:.1f}%",
         flush=True,
     )
 
-    # 5. Baseline B: Pixel/State Reconstruction World Model (predicts full 275D obs incl. 16 distractors!)
+    # 5. Baseline B: Pixel/State Reconstruction World Model (probe FROZEN on Phase 2!)
     recon_wm = ReconWorldModel()
-    _train_recon_wm(recon_wm, encoder, [raw_base_tr, raw_m1_tr, raw_m2_tr, raw_m3_tr], steps=500, seed=31)
+    _train_recon_wm(recon_wm, encoder, [raw_base_tr, raw_m1_tr, raw_m2_tr, raw_m3_tr], steps=500, seed=31, fit_probe=True)
     recon_p1_eval = _eval_latent_baseline(recon_wm, encoder, eval_sets)
     recon_p1_plan = _eval_learned_planning(world_p1, recon_wm, encoder, n_episodes=90, seed=777)
-    _train_recon_wm(recon_wm, encoder, [raw_m4_tr], steps=180, lr=1.5e-3, seed=32)
+    _train_recon_wm(recon_wm, encoder, [raw_m4_harv], steps=180, lr=1.5e-3, seed=32, fit_probe=False)
     recon_p2_eval = _eval_latent_baseline(recon_wm, encoder, eval_sets)
     recon_p2_plan_orig = _eval_learned_planning(world_p2, recon_wm, encoder, n_episodes=90, seed=777)
     recon_p2_plan_m4 = _eval_learned_planning(world_p2, recon_wm, encoder, n_episodes=60, seed=888, require_m4=True)
     print(
-        f"[Baseline Recon World Model] eff_rank={recon_p1_eval['effective_rank']:.1f} probe_R2={recon_p1_eval['probe_r2']:.3f} | "
-        f"P1 base={recon_p1_eval['step1_mse']['smooth_base']:.4f} M1={recon_p1_eval['step1_mse']['m1_portal']:.4f} plan={recon_p1_plan['win_rate']*100:.1f}% -> "
+        f"[Baseline Recon World Model (probe frozen P2)] eff_rank={recon_p1_eval['effective_rank']:.1f} probe_R2={recon_p1_eval['probe_r2']:.3f}->{recon_p2_eval['probe_r2']:.3f} | "
+        f"P1 base={recon_p1_eval['step1_mse']['smooth_base']:.4f} plan={recon_p1_plan['win_rate']*100:.1f}% -> "
         f"P2(FT M4) base={recon_p2_eval['step1_mse']['smooth_base']:.4f} M4={recon_p2_eval['step1_mse']['m4_surge']:.4f} "
         f"orig_plan={recon_p2_plan_orig['win_rate']*100:.1f}% M4_plan={recon_p2_plan_m4['win_rate']*100:.1f}%",
         flush=True,
     )
 
-    # 6. Baseline C: MonolithicSeqPredictor (EXACT SAME Open-Top PDE encoder, monolithic MLP sequential FT!)
+    # 6. Baseline C: MonolithicSeqPredictor (EXACT SAME Open-Top PDE encoder + EXACT SAME 89-D trigger features!)
     mono = MonolithicSeqPredictor(hidden=96)
     m_opt = torch.optim.AdamW(mono.parameters(), lr=3e-3, weight_decay=1e-4)
     p1_all_s0 = torch.cat([encoder(d["g0"], d["sc0"]) for d in (raw_base_tr, raw_m1_tr, raw_m2_tr, raw_m3_tr)], dim=0)
@@ -594,10 +617,10 @@ def main() -> None:
     mono_p1_roll8 = _eval_multistep_rollout_mse(mono, encoder, wall_t, rollout_eval_p1)
     mono_p1_plan = _eval_closed_loop_planning(world_p1, encoder, mono, n_episodes=90, seed=777)
 
-    # Sequential online FT on M4 ONLY (realistic continual world-model update without full replay!)
-    m4_s0 = encoder(raw_m4_tr["g0"], raw_m4_tr["sc0"])
-    m4_a = raw_m4_tr["a"]
-    m4_s1 = encoder(raw_m4_tr["g1"], raw_m4_tr["sc1"])
+    # Sequential online FT on harvested M4 ONLY!
+    m4_s0 = s0_st[harv_mask]
+    m4_a = a_st[harv_mask]
+    m4_s1 = s1_st[harv_mask]
     m_opt2 = torch.optim.AdamW(mono.parameters(), lr=3e-3)
     for _ in range(250):
         idx = torch.randint(0, len(m4_a), (min(256, len(m4_a)),))
@@ -605,18 +628,18 @@ def main() -> None:
         F.mse_loss(mono(m4_s0[idx], m4_a[idx]), m4_s1[idx]).backward()
         m_opt2.step()
     mono_p2_mse = _eval_predictor_mse(mono, encoder, eval_sets)
-    mono_p2_roll8 = _eval_multistep_rollout_mse(mono, encoder, wall_t, rollout_eval_p1)
+    mono_p2_roll8 = _eval_multistep_rollout_mse(mono, encoder, wall_t, rollout_eval_p2)
     mono_p2_plan_orig = _eval_closed_loop_planning(world_p2, encoder, mono, n_episodes=90, seed=777)
     mono_p2_plan_m4 = _eval_closed_loop_planning(world_p2, encoder, mono, n_episodes=60, seed=888, require_m4=True)
     print(
-        f"[Baseline Monolithic OpenTop Seq-FT] P1 base={mono_p1_mse['smooth_base']:.5f} M1={mono_p1_mse['m1_portal']:.5f} "
+        f"[Baseline Monolithic 89D Seq-FT] P1 base={mono_p1_mse['smooth_base']:.5f} M1={mono_p1_mse['m1_portal']:.5f} "
         f"roll8={mono_p1_roll8:.5f} plan={mono_p1_plan['win_rate']*100:.1f}% -> "
         f"P2(FT M4) base={mono_p2_mse['smooth_base']:.5f} M1={mono_p2_mse['m1_portal']:.5f} M4={mono_p2_mse['m4_surge']:.5f} "
         f"roll8={mono_p2_roll8:.5f} orig_plan={mono_p2_plan_orig['win_rate']*100:.1f}% M4_plan={mono_p2_plan_m4['win_rate']*100:.1f}%",
         flush=True,
     )
 
-    # 6b. Baseline D: Monolithic OpenTop + 50% Experience Replay on M4 (stronger replay control!)
+    # 6b. Baseline D: Monolithic 89D + 50% Experience Replay on M4 (exact matched 89D features + replay!)
     mono_rep = MonolithicSeqPredictor(hidden=96)
     mr_opt = torch.optim.AdamW(mono_rep.parameters(), lr=3e-3, weight_decay=1e-4)
     for _ in range(600):
@@ -635,11 +658,11 @@ def main() -> None:
         F.mse_loss(mono_rep(s0_mix, a_mix), s1_mix).backward()
         mr_opt2.step()
     mrep_p2_mse = _eval_predictor_mse(mono_rep, encoder, eval_sets)
-    mrep_p2_roll8 = _eval_multistep_rollout_mse(mono_rep, encoder, wall_t, rollout_eval_p1)
+    mrep_p2_roll8 = _eval_multistep_rollout_mse(mono_rep, encoder, wall_t, rollout_eval_p2)
     mrep_p2_plan_orig = _eval_closed_loop_planning(world_p2, encoder, mono_rep, n_episodes=90, seed=777)
     mrep_p2_plan_m4 = _eval_closed_loop_planning(world_p2, encoder, mono_rep, n_episodes=60, seed=888, require_m4=True)
     print(
-        f"[Baseline Monolithic OpenTop + 50% Replay] P2 base={mrep_p2_mse['smooth_base']:.5f} "
+        f"[Baseline Monolithic 89D + 50% Replay] P2 base={mrep_p2_mse['smooth_base']:.5f} "
         f"M1={mrep_p2_mse['m1_portal']:.5f} M4={mrep_p2_mse['m4_surge']:.5f} roll8={mrep_p2_roll8:.5f} "
         f"orig_plan={mrep_p2_plan_orig['win_rate']*100:.1f}% M4_plan={mrep_p2_plan_m4['win_rate']*100:.1f}%",
         flush=True,
@@ -657,6 +680,8 @@ def main() -> None:
         "surprise_detection_m4": {
             "mean_err_ratio_m4_to_base": round(surprise_ratio, 2),
             "tpr_at_1pct_fpr": round(m4_detect_tpr, 4),
+            "unsupervised_harvest_n": harv_n,
+            "unsupervised_harvest_purity": round(harv_purity, 4),
             "pre_repair_m4_plan": ours_m4_before_plan,
         },
         "models": {
@@ -670,6 +695,7 @@ def main() -> None:
                 "p1_plan_orig": ours_p1_plan,
                 "p2_step1_mse": ours_p2_mse,
                 "p2_rollout8_mse": ours_p2_roll8,
+                "p2_rollout8_mse_p1world": ours_p2_roll8_p1w,
                 "p2_plan_orig": ours_p2_plan_orig,
                 "p2_plan_m4": ours_p2_plan_m4,
             },

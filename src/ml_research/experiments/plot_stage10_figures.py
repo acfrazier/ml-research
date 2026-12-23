@@ -151,10 +151,10 @@ def main() -> None:
     ax.grid(axis="y", which="both", alpha=0.22)
     ax.legend(loc="upper right", fontsize=8.0, frameon=True, framealpha=0.92)
     ax.annotate(
-        "190x lower base MSE\nthan 50% Replay;\n1,550x lower than Seq-FT",
+        "0.00044 P2 8-step roll\n(2.6x < 50% Replay,\n1,120x < Seq-FT;\n0 replay | 0.0 drift)",
         xy=(4 - wb, base_mse[-1] * 1.15),
-        xytext=(3.25, 0.30),
-        fontsize=7.6,
+        xytext=(2.90, 0.42),
+        fontsize=7.3,
         fontweight="bold",
         color="#047857",
         ha="center",
@@ -173,7 +173,7 @@ def main() -> None:
         ("Stage 2D Black-Box PPO (RL)", ref["blackbox_ppo_rl"] * 100.0, "#94a3b8"),
         ("Base JEPA (E0 Only, 0 RL)", det["base_jepa_e0_only"]["total_win_rate"] * 100.0, "#cbd5e1"),
         ("Monolithic Seq-FT JEPA (0 RL)", det["monolithic_seq_ft_jepa"]["total_win_rate"] * 100.0, "#ef4444"),
-        ("Stage 2D Hand-Compiled C1+C2", ref["hand_compiled_c1c2"] * 100.0, "#64748b"),
+        ("Stage 2D Manual Agent C1+C2", ref["hand_compiled_c1c2"] * 100.0, "#64748b"),
         ("Stage 2D Auto WS-RSI Policy", ref["autonomous_ws_rsi_policy"] * 100.0, "#3b82f6"),
         ("Monolithic +50% Replay JEPA", det["monolithic_replay50_jepa"]["total_win_rate"] * 100.0, "#f59e0b"),
         ("RS274-Cartridge-JEPA (Ours, 0 RL)", det["ours_self_repaired_jepa_mpc"]["total_win_rate"] * 100.0, "#059669"),
@@ -257,9 +257,9 @@ def main() -> None:
                 fontweight="bold",
             )
 
-    # Highlight the +18.3pp and +13.5pp survival lifts cleanly!
+    # Highlight the survival lifts dynamically directly from saved JSON values!
     ax.annotate(
-        "+18.3pp",
+        f"+{bv_d[3] - mean_d[3]:.1f}pp",
         xy=(3 + wd / 2, bv_d[3] + 5.8),
         ha="center",
         fontsize=8.1,
@@ -267,7 +267,7 @@ def main() -> None:
         color="#6d28d9",
     )
     ax.annotate(
-        "+13.5pp",
+        f"+{bv_d[4] - mean_d[4]:.1f}pp",
         xy=(4 + wd / 2, bv_d[4] + 5.8),
         ha="center",
         fontsize=8.1,

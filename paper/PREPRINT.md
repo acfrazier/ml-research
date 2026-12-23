@@ -1,7 +1,7 @@
 # Carve, Compile, Link, Localize: Weight-Space Programming and Out-of-Core Causal Localization from 1.85k Analytical PDEs to 550B Frontier MoEs
 
-**Indie Empirical Technical Report (v2) — December 2026**  
-**Code, Unit Tests (`40/40`), & Reproducible Scripts:** [`ml-research`](../README.md) · **ArXiv-Ready LaTeX Source:** [`paper/main.tex`](main.tex)
+**Indie Empirical Technical Report (v3) — December 2026**  
+**Code, Unit Tests (`44/44`), & Reproducible Scripts:** [`ml-research`](../README.md) · **ArXiv-Ready LaTeX Source:** [`paper/main.tex`](main.tex)
 
 ---
 
@@ -10,12 +10,13 @@
 Adapting deployed neural networks via global gradient fine-tuning or dense Low-Rank Adaptation (LoRA) conflates *where* a capability lives with *how* to update it, triggering catastrophic forgetting, collaborator-voice drift, and destructive multi-adapter interference upon merging. We investigate an alternative systems paradigm — **weight-space compilation** — uniting (1) **fast 1-pass causal localization** (scaling out-of-core to 550B checkpoints), (2) **zero-SGD core carving and frozen-core compilation into disjoint vacant neuron slots**, (3) **zero-retraining closed-form cartridge linking (`ld.nn` + `SwiGLU` $\beta$-Gauge)**, and (4) **bottom-up analytical PDE backbones** with zero buried readout MLPs.
 
 We validate this paradigm across **five orders of model scale** (`1.85k` → `701k` → `7B` → `35B` → `~550B`) on real hardware:
-1. **Autonomous Black-Box RSI (`701k` real PPO `RLG3` GRU):** Active counterfactual probing (`18 ms`, `33` lever queries) eliminates `225/225` spurious shortcuts and lifts unseen 400-fight win rate **`42.5% → 89.75%`** (beating human circuits `77.5%`, PPO `43.5%`, AdamW RSI `48.25%`) modifying **`263`** params at **`11.7×` fewer FLOPs**.
+1. **Autonomous Black-Box RSI (`701k` real PPO `RLG3` GRU):** Active counterfactual probing (`18 ms`, `33` lever queries) eliminates `225/225` spurious shortcuts and lifts unseen 400-fight win rate **`42.5% → 89.75%`** (beating manually engineered agent circuits `77.5%`, PPO `43.5%`, AdamW RSI `48.25%`) modifying **`263`** params at **`11.7×` fewer FLOPs**.
 2. **Frontier FP4 & Hybrid-LoRA Forensics (`3.83M` FP4 MoE neurons + live `35B Qwen4`):** Establishes the **Two-Factor `basalt#3690` Law**, **E8M0-ceiling-safe** compilation (`0` corrupted neighbors vs. `34,887`), and the **Early-Layer Voice-Killer Law** (`late_only_r8` cuts Voice KL **`6.26×`**, `1.365 → 0.218` nats, `$0` retrain).
 3. **Real 7B `OLMoE` (`K = 1 → 8`, Real Rust VM, 4-Bit Survival):** **Delta-Ridge Cholesky** (`35%` cut, `4.67B`, `6/8` Python), **`SwiGLU` $\beta$-Gauge Rescaling**, and **`ld.nn`** (`3.9 s`, `0` SGD) achieve **`0.278` NLL (`2.85×` < TIES), `52.0%` API, `0.0%` sibling bleed, `0.0058` Voice KL (`61×` < TIES), `7/8` Python** (all LoRAs `0/8`), surviving **4-bit (`~2.4 GB`)** (`51.4%` API, `5/8` Python vs. `0/8`). On `160` real-VM-verified `274bot` Luau v2 scripts (`73/73` live APIs), `vacant_monolithic_4bit` hits **`3.5×` real-VM zero-error execution** (`7/32` vs. `2/32` LoRA) and **`67.5×` cleaner BF16 Voice KL** (`0.0006` vs. `0.0405`).
 4. **35B `Qwen4-35B-A3B` Scaling Laws (Stage 7, `0%` DeltaNet/L0–31 mutated):** Discovers (i) **Surgical `6.25%` Micro-Carving** (`65.5k` slots, `0.33%` err, **Voice KL `0.00271` — `41×` cleaner than `25%` carving**), (ii) **Wide-Allocation Routing Coverage** (`128×4` = `94.7%` cov beats matched Shared-Expert LoRA on real `mlua` T2 compile **`16/32` vs. `13/32`** and API **`67.0%`** while keeping Voice KL **`18.3×–140×` cleaner** via zero-retraining $\beta \in [1.25, 2.0]$), and (iii) the **Coherent-Ensemble `1/K` Law** (`1/√8 → 1/8` with `0s` retrain jumps `T1 1→17/32`, `T2 0→12/32`, `API 28.5%→58.2%`), unifying Stages 5–7 into a three-regime superposition diagram.
 5. **Bottom-Up Analytical $S^2$ PDE & Grand Unification (Stage 8A–8B):** A **`1,847`-param** zero-spatial-parameter $D_4$ Green's-function + Open-Top $S^2$ Spinor PDE (`69×` smaller than `128k` ConvResNet) achieves **`Test R² = 0.9549` & `65.8%` real Othello arena (`+9.0d`)** vs. ConvResNet `38.3%` (`-5.8d`), collapsing buried nonlinear readout residual **`4.2×`**. Freezing this `1.85k` PDE and compiling `4` `SwiGLU` $\beta$-Gauge exception cartridges (`3,183p`, `0.65 ms` link) holds **`Base R² = 0.9966`**, cuts **Exc MSE `9.5×` (`96.5%` sign)**, cuts sibling bleed **`32×–34×`**, and unmounts bit-exactly (`0.00e+00`).
 6. **Out-of-Core Streaming & 1-Pass Causal Localization up to `~550B` `DeepSeek-V4.1-Flash` (Stage 9A–9B):** Combining Substrate-style layer-major streaming (`5.40%` of `510.3 GB` read, `0.25 MB` of `200 GB` Engram, `93.7%` cache hit, `40.2 GB` RSS) with 1-pass reverse causal pullback (`D_hat`) predicts exact counterfactual expert suppression (`D_exact`) at **`85×–155×` speedup**: **`r = 0.984, ρ = 0.979`** on 35B Qwen4 real `274bot` Luau hallucinations (vs. route freq `-0.22`), and **`r = 0.912, ρ = 0.886, 100%` Top-5 recall** down to mid-depth `L18` on 550B DeepSeek (`19.8 s`, `0 GB` SMB) and **`r = 0.900, ρ = 0.956`** on `6EQUJ5` Wow! (vs. freq `-0.422`, `0%` top-5). Zero-write 8-neuron edits in `1` winning expert shift margins **`+3.19` logits** (`VKL 0.00036`) on 35B and **`+4.745` logits** (`0.000000` Japan KL) touching **`0.000007%`** of 550B.
+7. **Open-Top PDE + Frozen-Core Cartridge JEPA World Models (Stage 10A–10B):** Uniting zero-spatial-param $D_4$ Green's-function encoders with frozen smooth cores and disjoint `SwiGLU` $\beta$-Gauge transition cartridges eliminates collapse (`std 0.506` vs. `NaiveJEPA 0.0437`), self-repairs unseen `M4 Surge Pad` in **`0.03s`** (`46.7% → 100.0%`, `0.0` drift, `190×` lower base MSE than `50%` replay), achieves **`98.50%`** (`394/400`) on real `274bot` 4-boss `ObsV3` combat with **zero RL policy weights** (beating Stage 2D RSI `89.75%` and `50%` replay `95.75%`), and lifts heavy-tailed stochastic crit survival **`+13.5pp–18.3pp`** (`74.0% → 87.5%` / `66.7% → 85.0%`) via 2-branch Boundary-Value planning.
 
 ---
 
@@ -60,7 +61,7 @@ Closing the loop completely (**Stage 2D / Door C**), we dropped the untouched `7
 | `pre_ws_base` (untouched PPO) | `42.5%` | `100.0%` | `0.000` | `0` | `0.0` |
 | `blackbox_ppo_rl` | `43.5%` | `98.8%` | `0.933` | `634,931` | `485.2` |
 | `blackbox_adam_rsi` (same discovery + AdamW) | `48.25%` | `97.6%` | `6.922` | `1,269,862` | `1,942.4` |
-| `hand_compiled` (human-engineered C1+C2) | `77.5%` | `100.0%` | `0.085` | `64` | `0.0` |
+| `hand_compiled` (manual C1+C2, agent-authored by Gemini Neon) | `77.5%` | `100.0%` | `0.085` | `64` | `0.0` |
 | **`autonomous_ws_rsi` (OURS, black-box)** | **`89.75%`** | **`98.2%`** | **`0.331`** | **`263`** | **`165.5`** |
 
 *Table 1: Autonomous closed-loop black-box RSI on real `274bot` `RLG3` weights (`exp2d_closed_loop_rsi.json`).*
@@ -327,31 +328,63 @@ Four findings stand out across 35B and 550B scale:
 
 ---
 
-## 7. Discussion, Honest Limitations & Future Work
+## 7. Open-Top Analytical PDE + Frozen-Core Cartridge JEPA World Models (Stage 10)
+
+Joint-Embedding Predictive Architectures (JEPA; LeCun, 2022; Assran et al., 2023) aim to learn predictive world models in abstract latent space without pixel reconstruction, yet struggle with four coupled failure modes: (1) representation collapse, (2) multi-step rollout drift, (3) catastrophic forgetting when adapting online to unseen discrete mechanics, and (4) Jensen's-inequality failure under heavy-tailed stochastic risk. Stage 10 tests whether uniting our **zero-spatial-parameter Open-Top Analytical PDE Encoder** (Stage 8A), **Frozen Smooth Core + Disjoint `SwiGLU` $\beta$-Gauge Transition Cartridges** (Stages 5 & 8B), and **Boundary-Value 2-Branch Planning** solves all four (Table 8, Figure 8).
+
+| Benchmark | World Model (`0` RL Policy Weights) | Base / Key Metric ↓ | Retained / 4-Boss ↑ | New M4 / Crit ↑ | Core Drift / Unmount |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **Door 1 (`8×8` Grid)** | `EMA+VICReg JEPA` (Bardes et al., 2022) | `0.47422` (P2 Base) | `2.2%` (Orig Plan) | `10.0%` (M4 Plan) | Distractor bleed |
+| *(16 noisy distractors;* | `Recon World Model` | `0.56613` (P2 Base) | `2.2%` (Orig Plan) | `8.3%` (M4 Plan) | Distractor bleed |
+| *unseen M4 pre-repair* | `Monolithic Open-Top Seq-FT` | `0.40272` (`24×` forget) | `11.1%` (Orig Plan) | `30.0%` (M4 Plan) | `0.576` 8-step MSE |
+| *`= 46.7%`)* | `Monolithic Open-Top + 50% Replay` | `0.04950` (`190×` ours) | `28.9%` (Orig Plan) | `61.7%` (M4 Plan) | `0.122` 8-step MSE |
+| | **`PDE-Cartridge-JEPA` (OURS, `0.03s` repair)** | **`0.00026`** (`0.00045` P1 roll) | **`87.8%`** (`0.0%` drift) | **`100.0%`** (`60/60`) | **`0.0` / `0.0e+00`** |
+| **Door 2 (Real `274bot`)** | `Base JEPA` (E0 only; `17×–44×` surprise) | `2.8%` Sniper | `66.50%` (400 fights) | — | `0` RL weights |
+| *(`288`-f32 `ObsV3` + `225`* | `Monolithic Open-Top Seq-FT JEPA` | `0.0%` Pray Drain | `73.25%` (400 fights) | — | Catastrophic forget |
+| *`walk_grid`; Stage 2D* | `Monolithic Open-Top + 50% Replay` | `80.9%` Unprot Burst | `95.75%` (400 fights) | — | Requires full replay |
+| *WS-RSI `= 89.75%`)* | **`RS274-Cartridge-JEPA` (OURS, `0.18s` repair)** | **`100%` Norm/Pray/Snip** | **`98.50%`** (`394/400`) | `93.3%` Unprot | **`0.0` / `0.0e+00`** |
+| **Door 2 Stochastic Crits** | `Single-Mean JEPA` (`25%` `1.55–1.95×` crit) | `52/200` crit deaths | `91.25%` (4-Boss) | `74.0%` (`66.7%` 4B) | Jensen failure |
+| *(55% miss, 20% graze)* | **`Boundary-Value 2-Branch` (OURS)** | **`25/200`** (`2.1×` fewer!) | **`95.50%`** (`+4.25pp`) | **`87.5%`** (**`85.0%`** 4B) | **`0.0%` other drift** |
+
+*Table 8: Stage 10A (Door 1 2D Grid) and Stage 10B (Door 2 real `274bot` 400-fight arena + stochastic crit stress test; `exp10a_pde_cartridge_jepa.json`, `exp10b_274bot_tick_jepa.json`).*
+
+- **Door 1 (`exp10a_pde_cartridge_jepa.py`):** Zero-spatial-param $D_4$ Green's functions lock out representation collapse (`std 0.506` vs. `NaiveJEPA 0.0437`) and yield exact `0.0` drift under 16 randomized distractors. On unseen online `M4 Surge Pad`, rollout surprise spikes **`6.23×`** (`100%` TPR @ `1%` FPR), and compiling a 4th disjoint cartridge in **`0.032s`** lifts `M4` planning **`46.7% → 100.0%`** while keeping base MSE (`0.00026`) and original planning (`87.8%`) completely invariant (`0.0e+00` unmount).
+- **Door 2 (`exp10b_274bot_tick_jepa.py`):** Directly on `274bot`'s `ObsV3CombatSim` (with **zero RL policy weights** — pure 3-tick latent MPC!), strict 1-mechanic-per-cartridge decomposition (`c1_ppot`, `c2_fast_drain`, `c3_eat`, `c4_sniper_lag2`) with within-encounter contrastive negatives hits **`98.50%`** (`394/400` unseen fights; `100%` normal/prayer/sniper, `93.3%` unprot burst) in `0.18s` (`0.75ms` link, `0.0` drift/unmount), surpassing Stage 2D's `autonomous_ws_rsi` policy (`89.75%`) and `Monolithic + 50% Replay` (`95.75%`). Under heavy-tailed stochastic boss crits, post-link full-model residual variance gating (`std > 0.05`) automatically activates Boundary-Value upper-tail downside dispersion strictly on `c5_rng_unprot`, lifting 4-boss win rate **`91.25% → 95.50%`** (`+18.3pp` on `unprot_burst` with `0.0%` collateral drift) and halving fatal crit deaths on 200 focused crit fights (`74.0% → 87.5%`, **`+13.5pp`**).
+
+![Stage 10 Open-Top PDE + Frozen-Core SwiGLU Beta-Gauge Cartridge JEPA World Models](figures/fig8_stage10_pde_cartridge_jepa.png)
+*Figure 8: Stage 10 Cartridge JEPA World Models across Door 1 (2D Tactical Tile Grid + online M4 self-repair) and Door 2 (real `274bot` 400-fight arena with zero RL weights + heavy-tailed stochastic RNG Boundary-Value 2-branch planning).*
+
+---
+
+## 8. Discussion, Honest Limitations & Future Work
 
 To keep claims strictly calibrated to measured evidence:
 
 1. **The `K = 4` Greedy Recall Nuance:** On `K4_mixed`, `vacant_slot_linked` still achieves the lowest NLL (`0.239` vs. `0.293 / 0.336`), `0.0%` sibling bleed (vs. blind `25.0%`), and `107×` less Voice KL (`0.0032` vs. `0.342`), yet `lora_full_sqrt/ties` briefly edge ahead on greedy API recall (`65.0%/62.3%` vs. `43.0%`) before dropping below `vacant_slot_linked` at `K = 8` (`45.5%/35.2%` vs. `52.0%`) and losing `100%` of executable Python (`0/8`).
 2. **SFT Ceiling on Real-VM Tier 3–4 Execution (`Stage 7 Qwen4`):** While `128×4` wide allocation on 35B Qwen4 beat matched Shared-Expert LoRA on real `mlua` T2 compilation (`16/32` vs. `13/32`) and API recall (`67.0%`) with `18×–140×` cleaner Voice KL, pure 128-script SFT still sits at `T3 = 2–3/32` and `T4 = 0/32` across *all* arms (including LoRA). Verifier-in-the-loop RL/GRPO or rejection sampling *inside those exact frozen-core `128×4` vacant slots* is the direct next step to push L2 execution toward `80%+`.
 3. **Out-of-Core Backward Cache Spill (`Stage 9B 550B`):** For 6-token prompts, 40-layer 550B reverse pullback stays 100% in RAM (`19.8s`); for 20-token prompts touching `~60–70` experts/layer, layers `L20 → L0` spill past a `64 GB` RAM cache onto local NVMe (`1,180s` total, though late layers `L30..39` still run in `19.5s` with `0 GB` SMB reads).
-4. **Practical Architecture Split:** Giant lookup tables belong in external RAG/MCP tools; broad stylistic shifts suit late-layer non-DeltaNet LoRA; continuous symmetric spatial physics belongs in zero-spatial-param analytical PDE backbones; and cohesive APIs, behavioral reflexes, and discrete rule exceptions belong in **disjoint `SwiGLU` $\beta$-Gauge vacant-slot cartridges** (linked via `ld.nn` / `1/√K` / coherent `1/K` depending on subspace overlap).
+4. **Structured vs. Pixel Observations (`Stage 10 JEPA`):** Exact non-collapse and `0.0` distractor invariance in Stage 10 rely on structured or causally screenable physical channels (tile grids, `ObsV3` telemetry); discovering an equivalent open-top analytical PDE basis automatically from raw unconstrained RGB pixels remains open future work.
+5. **Practical Architecture Split:** Giant lookup tables belong in external RAG/MCP tools; broad stylistic shifts suit late-layer non-DeltaNet LoRA; continuous symmetric spatial physics belongs in zero-spatial-param analytical PDE backbones; and cohesive APIs, behavioral reflexes, discrete rule exceptions, and online world-model mechanics belong in **disjoint `SwiGLU` $\beta$-Gauge vacant-slot cartridges** (linked via `ld.nn` / `1/√K` / coherent `1/K` depending on subspace overlap).
 
 ---
 
-## 8. Conclusion & Reproducibility
+## 9. Conclusion & Reproducibility
 
-Across five orders of model scale (`1.85k` analytical PDE → `701k` RLG3 → `7B` OLMoE → `35B` Qwen4 → **`~550B` DeepSeek-V4.1-Flash**), treating neural adaptation as **Localize → Carve → Compile → Link (`ld.nn`)** replaces destructive global gradient fine-tuning with a deterministic, hardware-compatible weight-space toolchain. Every experiment, JSON log, figure, and invariant in this report is reproducible from a single repository (`uv sync && uv run pytest -v` verifies all **`40/40`** unit tests across Stages 1A–9B).
+Across five orders of model scale (`1.85k` analytical PDE → `701k` RLG3 → `7B` OLMoE → `35B` Qwen4 → **`~550B` DeepSeek-V4.1-Flash**), treating neural adaptation and world modeling as **Localize → Carve → Compile → Link (`ld.nn`)** replaces destructive global gradient fine-tuning with a deterministic, hardware-compatible weight-space toolchain. Every experiment, JSON log, figure, and invariant in this report is reproducible from a single repository (`uv sync && uv run pytest -v` verifies all **`44/44`** unit tests across Stages 1A–10B).
 
 ---
 
 ## References
 
+- Assran, M., Duval, Q., Misra, I., Bojanowski, P., Vincent, P., Rabbat, M., LeCun, Y., & Ballas, N. (2023). *Self-Supervised Learning from Images with a Joint-Embedding Predictive Architecture*. CVPR 2023.
+- Bardes, A., Ponce, J., & LeCun, Y. (2022). *VICReg: Variance-Invariance-Covariance Regularization for Self-Supervised Learning*. ICLR 2022.
 - `basalt` Issue #3690 (2026). *1,273,614 exact-zero `w2` dead neurons in Mistral 5 Nano 95B*. `github.com/jesdga95/basalt/issues/3690`.
 - `cirnosad` (2026). *Zero-Spatial-Parameter Analytical $D_4$/$S^2$ PDEs, Unburying Readouts, and Boundary-Value Episodes*. Open empirical research notes.
 - Cooper, C. H. (2026). *Substrate: Observable Expert Routing, Layer-Major Prefill, and Adaptive Memory Placement for 284B MoE Inference*. `github.com/HarleyCoops/Substrate`.
 - Frantar, E., & Alistarh, D. (2023). *SparseGPT: Massive Language Models Can Be Accurately Pruned in One-Shot*. ICML 2023.
 - Hu, E. J., Shen, Y., Wallis, P., Allen-Zhu, Z., Li, Y., Wang, S., Wang, L., & Chen, W. (2022). *LoRA: Low-Rank Adaptation of Large Language Models*. ICLR 2022.
 - Ilharco, G., Ribeiro, M. T., Wortsman, M., Gururangan, S., Schmidt, L., Hajishirzi, H., & Farhadi, A. (2023). *Editing Models with Task Arithmetic*. ICLR 2023.
+- LeCun, Y. (2022). *A Path Towards Autonomous Machine Intelligence*. OpenReview Preprint.
 - Muennighoff, N., Soldaini, L., Groeneveld, D., Lo, K., Morrison, J., Min, S., Shi, W., Walsh, P., Tafjord, O., Lambert, N., Gu, Y., Arora, S., Bhagia, A., Schwenk, D., Wadden, D., Wettig, A., Hui, B., Dettmers, T., Kiela, D., Farhadi, A., Smith, N. A., Koh, P. W., Singh, A., & Hajishirzi, H. (2025). *OLMoE: Open Mixture-of-Experts Language Models*. ICLR 2025.
 - Rouhani, B. D., Zhao, R., More, A., Hall, M., Khodamoradi, A., Deng, S., Choudhary, D., Cornea, M., Dellinger, E., Denolf, K., Dusan, S., Elango, V., Golub, M., Heinecke, A., James-Roxby, P., Jani, D., Kolhe, G., Langhammer, M., Li, A., Melnick, L., Mesmakhosroshahi, M., Rodriguez, A., Schulte, M., Shafipour, R., Shao, L., Siu, M., Dubey, P., Micikevicius, P., Naumov, M., Verilee, C., Wittig, R., Burger, D., & Chung, E. (2023). *Microscaling Data Formats for Deep Learning*. arXiv:2310.10537.
 - Shazeer, N. (2020). *GLU Variants Improve Transformer*. arXiv:2002.05202.

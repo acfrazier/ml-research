@@ -310,8 +310,8 @@ def plot_fig4_rsi_and_mxfp4(exp2d_path: Path, exp3_path: Path) -> None:
     arms = [
         ("pre_ws_base", "Pre-WS Base\n(0 params)", "#999999"),
         ("blackbox_ppo_rl", "Black-Box PPO\n(635k params)", "#D55E00"),
-        ("blackbox_adam_rsi", "AdamW RSI\n(1.27M params)", "#E69F00"),
-        ("hand_compiled", "Human-Built\n(C1+C2, 64p)", "#56B4E9"),
+        ("blackbox_adam_rsi", "AdamW RSI\n(635k×2 rds)", "#E69F00"),
+        ("hand_compiled", "Manual Agent\n(C1+C2, 64p)", "#56B4E9"),
         ("autonomous_ws_rsi", "Auto WS-RSI\n(OURS, 263p!)", "#0072B2"),
     ]
     xs = np.arange(len(arms))

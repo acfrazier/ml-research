@@ -621,8 +621,10 @@ EXEC_PYTHON_TASKS: tuple[tuple[str, str, str], ...] = (
 )
 
 
-def evaluate_exec_python_output(raw_output: str, test_code: str) -> bool:
-    """Safely extract generated Python function and execute deterministic unit assertions."""
+def evaluate_exec_python_output(raw_output: str, test_code: str, *, timeout_s: int = 2) -> bool:
+    """Safely extract generated Python function and execute deterministic unit assertions with a hard timeout."""
+    import signal
+
     m = re.search(r"```(?:python|py)?\n(.*?)```", raw_output, flags=re.S)
     code = m.group(1) if m else raw_output
     # Strip trailing explanation lines after def block if unfenced
@@ -640,12 +642,21 @@ def evaluate_exec_python_output(raw_output: str, test_code: str) -> bool:
                 break
     src = "\n".join(kept) if kept else code
     ns: dict = {}
+
+    def _on_alarm(_signum, _frame):
+        raise TimeoutError("generated code exceeded execution timeout")
+
+    prev_handler = signal.signal(signal.SIGALRM, _on_alarm)
     try:
+        signal.alarm(max(1, int(timeout_s)))
         exec(compile(src, "<gen>", "exec"), ns, ns)  # noqa: S102
         exec(compile(test_code, "<test>", "exec"), ns, ns)  # noqa: S102
         return True
-    except Exception:
+    except BaseException:
         return False
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, prev_handler)
 
 
 # ---------------------------------------------------------------------------

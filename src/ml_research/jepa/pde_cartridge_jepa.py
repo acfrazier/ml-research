@@ -626,12 +626,14 @@ class ReconWorldModel(nn.Module):
 
 
 class MonolithicSeqPredictor(nn.Module):
-    """Exact same Open-Top PDE encoder, but monolithic MLP predictor fine-tuned sequentially (forgetting control!)."""
+    """Exact same Open-Top PDE encoder AND exact same 89-D `_build_transition_u` trigger features
+    as `PDECartridgeJEPA`, but monolithic MLP predictor fine-tuned sequentially (100% fair control!)."""
 
     def __init__(self, latent_dim: int = OpenTopGridEncoder.LATENT_DIM, hidden: int = 96) -> None:
         super().__init__()
+        self.u_dim = latent_dim + N_ACTIONS + 2 + 64 + 1  # exact 89-D matched input!
         self.net = nn.Sequential(
-            nn.Linear(latent_dim + N_ACTIONS, hidden),
+            nn.Linear(self.u_dim, hidden),
             nn.SiLU(),
             nn.Linear(hidden, hidden),
             nn.SiLU(),
@@ -639,5 +641,5 @@ class MonolithicSeqPredictor(nn.Module):
         )
 
     def forward(self, s: torch.Tensor, action: torch.Tensor) -> torch.Tensor:
-        a_oh = F.one_hot(action.long(), num_classes=N_ACTIONS).to(s.dtype)
-        return s + self.net(torch.cat([s, a_oh], dim=-1))
+        u = _build_transition_u(s, action, N_ACTIONS)
+        return s + self.net(u)

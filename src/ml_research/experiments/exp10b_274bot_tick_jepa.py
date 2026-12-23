@@ -143,41 +143,14 @@ def main() -> None:
 
     # 1. Collect Encounter-0-ONLY base transitions (smooth baseline combat!)
     ds_enc0 = _collect_rs_transitions(sim, encounter_probs=(1.0, 0.0, 0.0, 0.0), n_episodes=300, seed=10)
-    # Keep strictly smooth baseline ticks (no eat/ppot/sniper) for base pretraining!
-    smooth_m = (~ds_enc0["info"]["did_eat"]) & (~ds_enc0["info"]["did_ppot"]) & (~ds_enc0["info"]["sniper_lands"])
+    # Keep strictly smooth baseline ticks (exclude eat/ppot/sniper actions/cues for base pretraining!)
+    smooth_m = (ds_enc0["a"] != 2) & (ds_enc0["a"] != 3) & (ds_enc0["s0"][:, 13] < 0.5)
     s0_base, a_base, s1_base = ds_enc0["s0"][smooth_m], ds_enc0["a"][smooth_m], ds_enc0["s1"][smooth_m]
 
-    # Collect unseen Encounter 1, 2, 3 surprise transitions (and held-out test sets for MSE audit!)
+    # Collect unseen Encounter 1, 2, 3 online rollout pools (NO simulator oracle `info` booleans used for harvesting!)
     ds_enc1 = _collect_rs_transitions(sim, encounter_probs=(0.0, 1.0, 0.0, 0.0), n_episodes=250, seed=11)
     ds_enc2 = _collect_rs_transitions(sim, encounter_probs=(0.0, 0.0, 1.0, 0.0), n_episodes=250, seed=12)
     ds_enc3 = _collect_rs_transitions(sim, encounter_probs=(0.0, 0.0, 0.0, 1.0), n_episodes=250, seed=13)
-
-    # Filter 4 crisp, non-aliased mechanic transition sets (what surprise-harvesting captures cleanly!)
-    m_c1_ppot = ds_enc1["info"]["did_ppot"]
-    m_c2_drain = (ds_enc1["info"]["fast_drain"] | ds_enc1["info"]["pray_dropped"]) & (~ds_enc1["info"]["did_ppot"]) & (~ds_enc1["info"]["did_eat"])
-    m_c3_eat = ds_enc2["info"]["did_eat"]
-    m_c4_sniper = ds_enc3["info"]["sniper_lands"]
-
-    # Within-encounter contrastive negatives (non-surprising ticks from BOTH base + unseen encounters)
-    # so closed-form Ridge hardware gates isolate the true causal mechanic trigger, not encounter ID!
-    s0_neg_all = torch.cat(
-        [
-            s0_base[:800],
-            ds_enc1["s0"][(~m_c1_ppot) & (~m_c2_drain) & (~ds_enc1["info"]["did_eat"])][:400],
-            ds_enc2["s0"][~m_c3_eat][:400],
-            ds_enc3["s0"][(~m_c4_sniper) & (~ds_enc3["info"]["did_eat"]) & (~ds_enc3["info"]["did_ppot"])][:400],
-        ],
-        dim=0,
-    )
-    a_neg_all = torch.cat(
-        [
-            a_base[:800],
-            ds_enc1["a"][(~m_c1_ppot) & (~m_c2_drain) & (~ds_enc1["info"]["did_eat"])][:400],
-            ds_enc2["a"][~m_c3_eat][:400],
-            ds_enc3["a"][(~m_c4_sniper) & (~ds_enc3["info"]["did_eat"]) & (~ds_enc3["info"]["did_ppot"])][:400],
-        ],
-        dim=0,
-    )
 
     # Held-out evaluation sets
     ev_enc0 = _collect_rs_transitions(sim, encounter_probs=(1.0, 0.0, 0.0, 0.0), n_episodes=100, seed=110)
@@ -195,6 +168,63 @@ def main() -> None:
         opt.step()
     rs_jepa.freeze_smooth_core()
     base_snap = {k: v.detach().clone() for k, v in rs_jepa.smooth_net.state_dict().items()}
+
+    # 2b. GENUINE UNSUPERVISED SURPRISE HARVESTING + OBSERVABLE RESIDUAL-DELTA CLUSTERING!
+    # Zero simulator `info` booleans used — partitions strictly by `res = s_next[:, :6] - s_hat[:, :6]`!
+    with torch.no_grad():
+        e0_hat = rs_jepa(s0_base, a_base)[0][:, :6]
+        tau_95 = float(torch.quantile(torch.linalg.norm(s1_base[:, :6] - e0_hat, dim=-1), 0.95).item())
+        tau_surp = max(1.5 * tau_95, 0.06)
+
+        res1 = ds_enc1["s1"][:, :6] - rs_jepa(ds_enc1["s0"], ds_enc1["a"])[0][:, :6]
+        err1 = torch.linalg.norm(res1, dim=-1)
+        res2 = ds_enc2["s1"][:, :6] - rs_jepa(ds_enc2["s0"], ds_enc2["a"])[0][:, :6]
+        err2 = torch.linalg.norm(res2, dim=-1)
+        res3 = ds_enc3["s1"][:, :6] - rs_jepa(ds_enc3["s0"], ds_enc3["a"])[0][:, :6]
+        err3 = torch.linalg.norm(res3, dim=-1)
+
+    # Observable residual-sign clusters (purely from observed state-prediction errors, ZERO simulator `info` flags!):
+    # Once high surprise (`err > tau_surp`) detects the active lag-2 cue `s[:, 13] > 0.5`, harvest ALL actions
+    # tried under that observed cue so the cartridge learns both the lethal hit AND which action blocks it!
+    m_c1_ppot = (err1 > tau_surp) & (res1[:, 1] > 0.12) & (res1[:, 0].abs() < 0.12)
+    m_c2_drain = (err1 > tau_95) & (res1[:, 1] < -0.025) & (res1[:, 0].abs() < 0.12)
+    m_c3_eat = (err2 > tau_surp) & (res2[:, 0] > 0.12) & (res2[:, 5] > 0.04)  # heal + paused boss dmg!
+    cue_surp_detected = float(err3[ds_enc3["s0"][:, 13] > 0.5].mean().item()) > tau_surp
+    m_c4_sniper = (ds_enc3["s0"][:, 13] > 0.5) if cue_surp_detected else torch.zeros_like(err3, dtype=torch.bool)
+
+    # Post-hoc audit of unsupervised cluster purity (diagnostic only, never used in training!):
+    harvest_audit = {
+        "tau_95": round(tau_95, 4),
+        "tau_surp": round(tau_surp, 4),
+        "c1_ppot_n": int(m_c1_ppot.sum().item()),
+        "c1_ppot_purity": round(float(ds_enc1["info"]["did_ppot"][m_c1_ppot].float().mean().item()), 4),
+        "c2_drain_n": int(m_c2_drain.sum().item()),
+        "c2_drain_purity": round(float((ds_enc1["info"]["fast_drain"] | ds_enc1["info"]["pray_dropped"])[m_c2_drain].float().mean().item()), 4),
+        "c3_eat_n": int(m_c3_eat.sum().item()),
+        "c3_eat_purity": round(float(ds_enc2["info"]["did_eat"][m_c3_eat].float().mean().item()), 4),
+        "c4_sniper_n": int(m_c4_sniper.sum().item()),
+        "c4_sniper_purity": round(float(ds_enc3["info"]["sniper_lands"][m_c4_sniper].float().mean().item()), 4),
+    }
+
+    # Unsupervised within-encounter contrastive negatives = strictly low-surprise ticks (`err <= tau_95`)!
+    s0_neg_all = torch.cat(
+        [
+            s0_base[:800],
+            ds_enc1["s0"][err1 <= tau_95][:400],
+            ds_enc2["s0"][err2 <= tau_95][:400],
+            ds_enc3["s0"][err3 <= tau_95][:400],
+        ],
+        dim=0,
+    )
+    a_neg_all = torch.cat(
+        [
+            a_base[:800],
+            ds_enc1["a"][err1 <= tau_95][:400],
+            ds_enc2["a"][err2 <= tau_95][:400],
+            ds_enc3["a"][err3 <= tau_95][:400],
+        ],
+        dim=0,
+    )
 
     # Evaluate Phase 0 (Base World Model ONLY — ZERO RL policy, pure 3-tick latent MPC!)
     p0_det = _eval_4boss_mpc(sim, lambda s, a: rs_jepa(s, a)[0], n_episodes=400, seed=2026)
@@ -218,6 +248,7 @@ def main() -> None:
         flush=True,
     )
     print(f"  [Surprise Spike Ratios vs E0] {surprise_ratios}", flush=True)
+    print(f"  [Unsupervised Residual-Cluster Harvest Audit] {harvest_audit}", flush=True)
 
     # 3. Online Surprise-Triggered Self-Repair: Compile 4 Disjoint Single-Mechanic SwiGLU beta-Gauge Cartridges!
     t_rep = time.monotonic()
@@ -319,23 +350,27 @@ def main() -> None:
 
     # 5. Stochastic RNG Boss Stress Test: Single-Mean JEPA vs. 2-Branch Boundary-Value Risk-Averse JEPA!
     print("\n--- Heavy-Tailed Stochastic RNG Boss Stress Test (55% miss, 20% 0.5x graze, 25% 1.55-1.95x CRIT!) ---", flush=True)
-    # Compile dedicated 5th cartridge `c5_rng_unprot` on stochastic unprotected hits -> learns BOTH mean AND 95th-pct crit tail!
+    # Unsupervised surprise harvesting on stochastic Enc2 (zero oracle `info` booleans!)
     ds_enc2_rng = _collect_rs_transitions(sim, encounter_probs=(0.0, 0.0, 1.0, 0.0), n_episodes=450, seed=55, stochastic_rng=True)
-    m_c1_pure_ppot = ds_enc1["info"]["did_ppot"] & (~ds_enc1["info"]["unprot_hit"])
-    m_c3_rng_eat = ds_enc2_rng["info"]["did_eat"] & (~ds_enc2_rng["info"]["unprot_hit"])
-    m_c5_rng_hit = ds_enc2_rng["info"]["unprot_hit"] & (~ds_enc2_rng["info"]["did_eat"])
-    # Include protected ticks from ds_enc1 (`~unprot_hit`) in c5's contrastive negatives so high-boss_mh protected fights stay 0!
-    m_enc1_prot = (~ds_enc1["info"]["unprot_hit"]) & (~ds_enc1["info"]["did_ppot"]) & (~ds_enc1["info"]["did_eat"])
+    with torch.no_grad():
+        res2_rng = ds_enc2_rng["s1"][:, :6] - rs_jepa.predict_base_dyn(ds_enc2_rng["s0"], ds_enc2_rng["a"])
+        err2_rng = torch.linalg.norm(res2_rng, dim=-1)
+    # Purely observable split: positive HP+boss_hp residual on non-swing = eat; swing ticks (s[:,14]>0.5) w/ high HP residual = RNG swing!
+    m_c1_pure_ppot = m_c1_ppot
+    m_c3_rng_eat = (err2_rng > tau_surp) & (res2_rng[:, 0] > 0.12) & (res2_rng[:, 5] > 0.04) & (ds_enc2_rng["s0"][:, 14] < 0.5)
+    m_c5_rng_hit = (err2_rng > tau_surp) & (ds_enc2_rng["s0"][:, 14] > 0.5) & (res2_rng[:, 5].abs() < 0.04)
+    # Strictly low-surprise ticks (`err <= tau_95`) + low-HP-residual Enc1 ticks as unsupervised negatives
     s0_neg_rng = torch.cat(
-        [s0_neg_all, ds_enc2_rng["s0"][(~ds_enc2_rng["info"]["did_eat"]) & (~m_c5_rng_hit)][:400]],
+        [s0_neg_all, ds_enc2_rng["s0"][err2_rng <= tau_95][:400]],
         dim=0,
     )
     a_neg_rng = torch.cat(
-        [a_neg_all, ds_enc2_rng["a"][(~ds_enc2_rng["info"]["did_eat"]) & (~m_c5_rng_hit)][:400]],
+        [a_neg_all, ds_enc2_rng["a"][err2_rng <= tau_95][:400]],
         dim=0,
     )
-    s0_neg_c5 = torch.cat([s0_neg_rng, ds_enc1["s0"][m_enc1_prot][:400]], dim=0)
-    a_neg_c5 = torch.cat([a_neg_rng, ds_enc1["a"][m_enc1_prot][:400]], dim=0)
+    m_enc1_no_hp_surp = (res1[:, 0].abs() < 0.05) & (res1[:, 1].abs() < 0.12) & (res1[:, 5].abs() < 0.04)
+    s0_neg_c5 = torch.cat([s0_neg_rng, ds_enc1["s0"][m_enc1_no_hp_surp][:400]], dim=0)
+    a_neg_c5 = torch.cat([a_neg_rng, ds_enc1["a"][m_enc1_no_hp_surp][:400]], dim=0)
 
     rs_jepa_rng = RS274TickJEPA(hidden=48, n_vacant_slots=24)
     rs_jepa_rng.smooth_net.load_state_dict(base_snap)
@@ -422,6 +457,7 @@ def main() -> None:
             "autonomous_ws_rsi_policy": 0.8975,
         },
         "surprise_spike_ratios": surprise_ratios,
+        "unsupervised_harvest_audit": harvest_audit,
         "deterministic_4boss": {
             "base_jepa_e0_only": p0_det,
             "ours_self_repaired_jepa_mpc": {

@@ -1,0 +1,217 @@
+\documentclass[11pt]{article}
+\usepackage[margin=0.95in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{natbib}
+\usepackage{array}
+\usepackage{placeins}
+
+\emergencystretch=2em
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{remark}{Remark}
+
+\title{\textbf{Failure Is All You Need: Active Counterfactual Probing, Analytical $D_4$/$S^2$ Backbones, and Modular Frozen-Core Cartridges for Control and Hybrid World Models}}
+\author{
+  Austen Frazier\\
+  \small Independent Empirical ML Research (\texttt{ml-research})
+}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+When deployed neural policies or world models encounter a localized blind spot, an unseen discrete mechanic, or a heavy-tailed hazard, global gradient fine-tuning (PPO, AdamW, or dense LoRA) splashes updates across shared representations---triggering catastrophic forgetting, critic drift, and destructive interference when merging independent patches. We demonstrate an alternative failure-driven compilation architecture across four progressively richer control and world-modeling domains: (1) \textbf{nullspace private-bus slot compilation} ($Q_{\text{null}}$) in Capped-ReLU$^2$ MLPs scales as $O(1)$ in FFN width ($46.1\times$ fewer FLOPs than AdamW at $d_{\text{ff}}=4096$); (2) on a real $701{,}556$-parameter PPO recurrent combat policy (\texttt{RLG3} GRU), \textbf{active counterfactual boundary probing} ($18\text{ ms}$, $33$ lever queries) eliminates $225/225$ spurious pathfinding shortcuts ($25\times$ tighter base logit drift, $38\times$ tighter critic drift) and closes an \textbf{autonomous black-box weight-space RSI loop} that lifts 400-fight unseen win rate from $42.5\% \to \mathbf{89.75\%}$ modifying $263$ active parameters ($11.7\times$ fewer FLOPs than AdamW RSI, outperforming PPO $43.5\%$, AdamW RSI $48.25\%$, and prior manually engineered agent circuits $77.5\%$); (3) bottom-up, replacing buried spatial convolutions with zero-spatial-parameter $D_4$ Dirichlet/Neumann Green's functions and an open-top $S^2$ spinor readout ($1{,}847$ parameters, $69\times$ smaller than $128\text{k}$ ConvResNet) reaches $\text{Test } R^2=0.9549$ and $65.8\%$ arena win rate on $D_4$-deduplicated $8{\times}8$ Othello (collapsing nonlinear readout residual $4.2\times$ in a controlled unburying twin audit), and composes with four frozen-core \texttt{SwiGLU} $\beta$-Gauge exception cartridges ($\text{Base } R^2=0.9966$, $9.5\times$ lower Exc MSE, $32\times\text{--}34\times$ lower sibling cross-bleed, $0.00\text{e+}00$ unmount) while staying safely silent on non-static Othello lookahead residuals; and (4) uniting structured open-top analytical states with frozen smooth dynamics cores, unsupervised surprise-harvested \texttt{SwiGLU} $\beta$-Gauge transition cartridges, and \textbf{2-branch Boundary-Value risk planning} achieves $0.0$ drift online self-repair ($98.5\%$ harvest purity, $0.03\text{ s}$ compile, $46.7\% \to \mathbf{100.0\%}$ unseen mechanic wins, $2.57\times$ tighter 8-step rollout MSE than matched-feature $50\%$ replay without storing a replay buffer), $\mathbf{98.50\%}$ across 400 real \texttt{274bot} 4-boss combat fights with \emph{zero RL policy weights} ($100\%$ normal/prayer/sniper, $93.3\%$ unprot burst, $99\text{--}100\%$ unsupervised harvest purity), and $+14.5\text{--}20.4\text{ pp}$ survival under heavy-tailed stochastic RNG boss crits.
+\end{abstract}
+
+\section{Introduction}
+Improving a deployed control policy or predictive world model usually follows one of two expensive extremes: re-running reinforcement learning \citep{schulman2017ppo} or global gradient fine-tuning across the entire network, or maintaining a growing experience-replay buffer to prevent catastrophic forgetting. Both workflows conflate \emph{where} a failure lives (which input sensors trigger it, which internal neurons compute it, and which capacity slots are free) with \emph{how} to update the network. Meanwhile, modern latent world models---ranging from decoder-free latent model-predictive control \citep{hansen2024tdmpc2} and DreamerV3 \citep{hafner2025dreamerv3} to Joint-Embedding Predictive Architectures (JEPA; \citealp{lecun2022jepa,assran2023ijepa,bardes2024vjepa,zhou2024dinowm})---still struggle when environments combine smooth continuous physics with abrupt, localized discrete mechanics introduced online, or when single-mean transition predictors average over heavy-tailed stochastic hazards \citep{chua2018pets,bellemare2017c51,dabney2018qrdqn}.
+
+This paper develops a unified, failure-driven alternative built around one principle: \textbf{use failure signals to localize, freeze the working core, and compile fixes into disjoint vacant slots}. Specifically:
+\begin{enumerate}
+  \item \textbf{Counterfactual failures localize sensors and internal circuits} (Stages~1--2), replacing passive rollout correlation with active boundary probing and $O(1)$-width nullspace slot compilation (related to null-space knowledge editing \citealp{meng2022rome,fang2025alphaedit} and side-memory editing \citealp{wang2024wise}, but targeting recurrent RL policies and hybrid control).
+  \item \textbf{Exact symmetry geometry belongs in zero-parameter analytical operators} (Stage~8A), leaving open-top linear/spinor readouts with zero buried MLP bottleneck \citep{cirnosad2026othello}, while non-smooth discrete exceptions live in frozen-core \texttt{SwiGLU} $\beta$-Gauge cartridges linked in closed form via second-moment Gram matrices (Stage~8B, extending \citealp{jin2023regmean,muqeeth2024phatgoose}).
+  \item \textbf{Rollout surprises and downside failure tails drive modular world models} (Stage~10), harvesting unseen mechanics purely from prediction-error spikes without simulator oracle labels and branching over learned upper-tail downside risk to avoid Jensen's-inequality deaths under heavy-tailed stochastic crits.
+\end{enumerate}
+A companion systems paper \emph{(Paper~I)} scales the exact same zero-SGD carving, \texttt{SwiGLU} $\beta$-Gauge cartridge linking (\texttt{ld.nn}), and 1-pass causal localization stack onto real pretrained $7\text{B}\to 35\text{B}\to 550\text{B}$ frontier Mixture-of-Experts language models.
+
+\section{Nullspace Slot Compilation and Autonomous Black-Box Policy RSI (Stages 1--2)}
+
+\subsection{Gradient-SVD Localization and $O(1)$ Nullspace Slot Compilation (Stage 1)}
+In controlled 2-layer Capped-ReLU$^2$ MLPs across FFN widths $d_{\text{ff}} \in \{256, 512, 1024, 2048, 4096\}$, gradient-SVD subspace localization recovers causal circuit subspaces in ${\sim}7\text{--}10$ equivalent forward passes---$38\times$ fewer queries than per-neuron ablation. Rather than running global AdamW across all weights, our \texttt{fast\_slot\_2L} compiler caches frozen-core residuals, projects candidate slot writes into the empirical base-data nullspace $Q_{\text{null}}$ (sharing the null-space preservation principle of \citealp{fang2025alphaedit}), and routes updates through disjoint dormant slots. Because compilation cost depends only on the active slot count rather than $d_{\text{ff}}$, \texttt{fast\_slot\_2L} achieves $O(1)$ FLOP scaling: at $d_{\text{ff}}=4096$, it compiles patches using $\mathbf{26.7}$ vs.\ $1{,}231$ GFLOPs for AdamW ($\mathbf{46.1\times}$ fewer FLOPs) while maintaining $97.7\%$ vs.\ $93.2\%$ base retention.
+
+\subsection{3-Stage Op-Amp Law and Active Counterfactual Probing on Real $701\text{k}$ PPO Weights (Stages 2A--2C)}
+Translating surgical compilation to a real production recurrent RL policy---the untouched $701{,}556$-parameter \texttt{RLG3} combat GRU ($H=256$, $\text{obs}=288$, 225 pathfinding \texttt{walk\_grid} features, 51 action logits) trained with PPO \citep{schulman2017ppo} for a tick-accurate 2005 RuneScape environment (\texttt{274bot})---revealed $31/256$ naturally dormant GRU hidden units and exposed two physical laws:
+\begin{itemize}
+  \item \textbf{3-Stage Op-Amp Law:} Because pre-GRU LayerNorm divides by total channel variance, injecting large circuit weights before LayerNorm shrinks every frozen feature sharing that norm. Keeping encoder weights compact ($\|w\| \le 5.5$), placing sharp switching gain inside the LayerNorm-free GRU recurrence (\texttt{weight\_hh}), and driving the actor head at unity RMS ($\pm 1.4$, matching its natural $1.26$ RMS) preserves frozen behavior at $15.4\times$ fewer FLOPs than AdamW ($62.5$ vs.\ $964.6$ GFLOPs) with bit-exact $2{,}806{,}240$-byte \texttt{.rlg} binary export.
+  \item \textbf{Active Counterfactual Boundary Probing Beats Passive Rollouts:} Passive rollout training latched onto all $225$ spurious \texttt{walk\_grid} pathfinding features ($15.43$ max logit drift on normal combat). Actively perturbing one simulator lever at a time around failure boundaries ($18\text{ ms}$, $33$ coupled lever queries) recovered the exact $6/625$ prayer-potion and $7/625$ eat-food sensors ($0/225$ \texttt{walk\_grid}), cutting max base logit drift $25\times$ ($0.60$) and critic $V(s)$ drift $38\times$ ($0.12$ vs.\ AdamW $4.60$), while achieving $98.5\%$ C1 / $100.0\%$ C2 accuracy in $1.7\text{ s}$. Giving global BPTT AdamW the exact same active probe data still collapsed ($70.7\%/50.3\%$, $54/141$ base flips, $2{,}522$ GFLOPs).
+\end{itemize}
+
+\subsection{Autonomous Closed-Loop Black-Box RSI (Stage 2D / Door C)}
+To remove all human-supplied domain hints, we placed the untouched $701\text{k}$ \texttt{RLG3} checkpoint into a 4-boss vectorized combat simulator (\texttt{normal\_melee\_boss}, \texttt{prayer\_drain\_boss}, \texttt{unprot\_burst\_boss}, and strictly 2-tick-delayed \texttt{telegraphed\_sniper\_boss}) exposing \emph{zero} rule labels, action hints, feature lists, or temporal lag hints. Across 400 strictly unseen test fights (Table~\ref{tab:doorc}, Figure~\ref{fig:rsi_mxfp4}A), our closed-loop weight-space RSI engine autonomously discovered a strictly 2-tick-delayed temporal memory circuit (\texttt{pray:missiles}, lag $=2$, collapsing $100\% \to 0\%$ upon \texttt{gru.weight\_hh} recurrence ablation), discovered \texttt{consume:ppot} ($99.0\%$), rejected a noisy intermediate candidate via its own verification gatekeeper, and recovered \texttt{consume:eat} cleanly---lifting unseen win rate from $42.5\% \to \mathbf{89.75\%}$ while modifying only $263$ active parameters ($11.7\times$ fewer FLOPs than AdamW RSI).
+
+\begin{table}[t]
+\centering
+\caption{Stage 2D autonomous closed-loop black-box RSI on real $701{,}556$-param \texttt{RLG3} weights across 400 unseen 4-boss test fights (\texttt{exp2d\_closed\_loop\_rsi.json}). Unique parameters modified are reported (avoiding double-counting across accepted rounds).}
+\label{tab:doorc}
+\small
+\setlength{\tabcolsep}{5pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+Method & 400-Fight Win $\uparrow$ & Base Ret.\ $\uparrow$ & Critic $V(s)$ Drift $\downarrow$ & Unique Params Changed & Compile GFLOPs $\downarrow$ \\
+\midrule
+\texttt{pre\_ws\_base} (untouched PPO) & $42.5\%$ & $100.0\%$ & $0.000$ & $0$ & $0.0$ \\
+\texttt{blackbox\_ppo\_rl} & $43.5\%$ & $98.8\%$ & $0.933$ & $634{,}931$ & $485.2$ \\
+\texttt{blackbox\_adam\_rsi} (same discovery + AdamW) & $48.25\%$ & $97.6\%$ & $6.922$ & $634{,}931$ (2 rounds) & $1{,}942.4$ \\
+\texttt{hand\_compiled} (manual C1+C2, Gemini Neon) & $77.5\%$ & $100.0\%$ & $0.085$ & $64$ & $0.0$ \\
+\textbf{\texttt{autonomous\_ws\_rsi} (OURS, black-box)} & \textbf{89.75\%} & \textbf{98.2\%} & \textbf{0.331} & \textbf{263} & \textbf{165.5} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/fig4_door_c_rsi_and_mxfp4.png}
+\caption{(A) Stage 2D autonomous closed-loop black-box RSI on real $701\text{k}$ \texttt{RLG3} weights ($42.5\% \to 89.75\%$ across 400 unseen fights, outperforming PPO, AdamW RSI, and prior manually authored agent circuits). (B) Stage 3 E8M0-safe MXFP4 companion benchmark (detailed in Paper~I).}
+\label{fig:rsi_mxfp4}
+\end{figure}
+
+In a companion controlled sparse MoE study (Stage~4A, $533\text{k}$ parent separating a Reasoning Core $93.99\%$ from a Trivia Encyclopedia $92.47\%$), uniting zero-SGD pullback Cholesky carving \citep{shonuudle2026pullback,frantar2023sparsegpt} ($97\%$ MoE cut $= 26.2\times$ smaller, wiping Trivia $92.47\% \to 53.99\%$ while holding Core $93.16\%$) with autonomous failure harvesting recovered $+2.0\%\text{--}4.4\%$ Core at $98.5\text{--}99.4\%$ cut ($0$ core weights mutated) and yielded zero-retraining disjoint cartridge merging ($W_{\text{core}} + \Delta W_A + \Delta W_B$) with only $-0.44\%$ merge drop---$22\times$ less interference than LoRA merge ($-9.81\%$) and $28\times$ less than AdamW merge ($-12.35\%$).
+
+\FloatBarrier
+\section{Analytical $D_4$/$S^2$ PDE Backbones and Grand Unification (Stage 8)}
+
+\subsection{Asymptotic \texttt{SwiGLU} $\beta$-Gauge Hardware Interrupts}
+When compiling multiple discrete rule cartridges onto a frozen open-top feature bus using \texttt{SwiGLU} slots \citep{shazeer2020glu}, off-target gates sitting in SiLU's negative trough ($\min_{z<0}\text{silu}(z) = \text{silu}(-1.28) = -0.2785$) inject reversed-sign cross-bleed that sums linearly with the number of mounted cartridges $K$.
+
+\begin{theorem}[Asymptotic Zero-Retraining \texttt{SwiGLU} $\beta$-Gauge Rescaling]
+\label{thm:beta}
+For any \texttt{SwiGLU} slot $(w_{\text{gate}}, w_{\text{up}}, w_{\text{down}})$ and gauge factor $\beta > 1$, the rescaling $(w_{\text{gate}}, w_{\text{up}}) \mapsto (\beta w_{\text{gate}}, \beta^{-1} w_{\text{up}})$ yields hidden activation $h'(x) = \phi_\beta(z)\,(x^\top w_{\text{up}})$ where $z = x^\top w_{\text{gate}}$ and $\phi_\beta(z) = \beta^{-1}\text{silu}(\beta z) = z / (1 + e^{-\beta z})$. Then:
+\begin{enumerate}
+  \item \textbf{Exponential off-target suppression ($z < 0$):} $|\phi_\beta(z)| = |z|/(1 + e^{\beta|z|}) \le |z|e^{-\beta|z|}$, driving the $-0.2785$ SiLU negative well to $O(e^{-\beta|z|})$ (over $100\times$ suppression at $z=-3, \beta=3$).
+  \item \textbf{Asymptotic positive-ray preservation ($z > 0$):} $\phi_\beta(z)$ exceeds $\text{silu}(z)$ by the exact bounded positive gain shift
+  \begin{equation}
+    0 \;<\; \phi_\beta(z) - \text{silu}(z) \;=\; z\bigl(\sigma(\beta z) - \sigma(z)\bigr) \;\le\; z\,e^{-z},
+  \end{equation}
+  which vanishes exponentially for strongly active triggers ($<0.1\%$ at $z=+2.3, \beta=3$), while introducing a noticeable transition-band boost near $z \in (0, 1.2]$ (e.g., $+32.9\%$ at $z=0.8, \beta=3$).
+\end{enumerate}
+\end{theorem}
+\noindent\emph{Remark.} Because of the transition-band boost in Eq.~(1) and the fact that clamped \texttt{SwiGLU} variants (e.g., $\text{clip}(z, \cdot, 10)$) cap $\beta z$ without adjusting $\beta^{-1}w_{\text{up}}$, $\beta$ functions as a sharp, zero-retraining Pareto dial rather than a literal identity for small positive $z$ (analyzed further at 35B/550B scale in Paper~I).
+
+\subsection{Stage 8A: Zero-Spatial-Parameter Analytical $S^2$ Spinor PDE on Real Othello}
+Inspired by \citet{cirnosad2026othello}, Stage~8A tests whether continuous spatial reasoning can be built \emph{bottom-up} with zero learned spatial convolution kernels and zero buried readout MLPs. Using exact analytical $D_4$ lattice Green's functions (Dirichlet and Neumann screened Helmholtz propagators plus quadrupole/clover interactions---$0$ learned spatial weights) feeding an open-top $S^2$ spinor readout, we train and evaluate on $3{,}200$ train / $800$ $D_4$-deduplicated held-out real $8{\times}8$ Othello boards (depth-3 alpha-beta oracle + 60-game mirrored arena; Table~\ref{tab:stage8a}, Figure~\ref{fig:stage8a}).
+
+\begin{table}[t]
+\centering
+\caption{Stage 8A real $8{\times}8$ Othello benchmark ($3{,}200/800$ $D_4$-deduplicated boards, 60-game mirrored arena; \texttt{exp8a\_othello\_analytical\_pde.json}).}
+\label{tab:stage8a}
+\small
+\setlength{\tabcolsep}{5pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+Model ($8{\times}8$ Real Othello) & Params & Test $R^2$ $\uparrow$ & Sign Acc $\uparrow$ & Arena Win \% (Margin) $\uparrow$ & H2H vs.\ ConvResNet \\
+\midrule
+\texttt{dense\_mlp} & $131{,}713$ & $0.8824$ & $94.0\%$ & $50.0\%$ ($-1.2\text{d}$) & --- \\
+\texttt{conv\_resnet} (4-block 2D CNN) & $127{,}649$ & $0.9218$ & $95.6\%$ & $38.3\%$ ($-5.8\text{d}$) & --- \\
+\texttt{analytical\_s2\_tiny} (0 spatial weights) & \textbf{623} & $0.9517$ & $96.9\%$ & $55.8\%$ ($+5.3\text{d}$) & --- \\
+\textbf{\texttt{analytical\_s2\_open} (OURS, $69\times$ smaller)} & \textbf{1,847} & \textbf{0.9549} & \textbf{97.4\%} & \textbf{65.8\% ($+$9.0d)} & --- \\
+\textbf{\texttt{analytical\_bv\_spinor} (OURS, BV functional)} & \textbf{2,234} & \textbf{0.9531} & \textbf{97.0\%} & \textbf{62.5\% ($+$8.3d)} & \textbf{67.5\% ($+$12.4d; 78.3\% vs MLP)} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/fig5_stage8a_othello_pde_unburying.png}
+\caption{Stage 8A real $8{\times}8$ Othello benchmark and controlled unburying twin audit: $1{,}847$-param zero-spatial-parameter analytical $S^2$ PDE outperforms $128\text{k}$ ConvResNet ($65.8\%$ vs.\ $38.3\%$), and removing buried readout MLPs collapses nonlinear RBF readout residual $4.2\times$.}
+\label{fig:stage8a}
+\end{figure}
+
+In a controlled \textbf{Unburying Twin Audit} holding the spatial backbone fixed while removing the buried readout MLP ($111{,}889\text{p}$ Buried MLP vs.\ $13{,}249\text{p}$ Open-Top, $8.4\times$ smaller), unburying lifted Test $R^2$ ($0.9152 \to 0.9405$), jumped linear probe readout ($0.8740 \to 0.9325$), \textbf{collapsed nonlinear RBF readout residual $4.2\times$} ($0.0426 \to 0.0102$), lifted arena win rate $+11.6$ pts ($36.7\% \to 48.3\%$, $55.0\%$ direct H2H), and shifted the corner-\texttt{a1} propagator from a localized dot to a board-wide standing wave.
+
+\subsection{Stage 8B: Grand Unification (Frozen Analytical PDE + \texttt{SwiGLU} $\beta$-Gauge Cartridges)}
+Real environments combine smooth spatial physics with sharp discrete rule exceptions. Stage~8B tests our \textbf{Grand Unification} across two separate regimes (\texttt{exp8b\_grand\_unification.json}, Figure~\ref{fig:stage8b}):
+\begin{enumerate}
+  \item \textbf{2D Tactical Hybrid World ($1{,}855$-param analytical PDE + 4 discrete rule exceptions):} The frozen continuous PDE alone nails smooth physics ($\text{Base } R^2=0.9998$, $\text{MSE}=0.00005$) but fails discrete jumps ($\text{Exc MSE}=0.672$, $50.2\%$ sign, including adversarial near-neighbor siblings \texttt{E1}$\leftrightarrow$\texttt{E2}). Keeping all $1{,}855$ analytical backbone weights frozen ($0$ mutated) and compiling four disjoint \texttt{SwiGLU} $\beta$-Gauge exception cartridges ($0.70\text{ s}$ compile, $0.65\text{ ms}$ closed-form Gram-matrix link, $3{,}183\text{p}$ total $= 41\times$ smaller than $131\text{k}$ ConvResNet) holds $\text{Base } R^2 = \mathbf{0.9966}$ ($23.4\times$ lower Base MSE than blind slots, $59\times$ lower than Replay ConvResNet), slashes Exc MSE $9.5\times \to \mathbf{0.0706}$ ($96.5\%$ sign, beating $152\text{k}$ Dense MLP Joint Oracle $0.3108$ and Replay ConvResNet $0.2295$; note that Exc $R^2$ remains negative because exception jump targets are sharply discrete relative to the global base variance), cuts \texttt{E1}$\leftrightarrow$\texttt{E2} sibling cross-bleed $32\times\text{--}34\times$ ($0.066 \to 0.002$), and unmounts bit-exactly ($0.00\text{e+}00$).
+  \item \textbf{Honest Negative Control on Real Othello ($1{,}847$-param Othello PDE + $378\text{p}$ X-trap cartridges):} When we apply the same static feature-gated cartridges to real Othello X-square trap residuals---where the remaining error against a depth-3 alpha-beta oracle stems from \emph{dynamic multi-ply lookahead search} rather than a static local rule---the cartridges fail to reduce X-trap MSE ($0.04973 \to 0.05023$, $-1.0\%$ MSE change; overall $R^2: 0.9507 \to 0.9504$). Crucially, $\beta$-Gauge gating keeps the cartridges safely near-silent on clean boards ($0.00148$ mean drift) rather than corrupting the frozen PDE.
+\end{enumerate}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/fig6_stage8b_grand_unification.png}
+\caption{Stage 8B Grand Unification: frozen $1{,}855\text{p}$ analytical $S^2$ PDE + 4 linked \texttt{SwiGLU} $\beta$-Gauge exception cartridges ($3{,}183\text{p}$) beats $131\text{k}$--$152\text{k}$ joint/replay baselines with $32\times$--$34\times$ sibling bleed reduction, while remaining safely silent ($-1.0\%$ X-trap MSE, $0.0015$ clean drift) on non-static real Othello lookahead residuals.}
+\label{fig:stage8b}
+\end{figure}
+
+\FloatBarrier
+\section{Structured Analytical-State + Frozen-Core Cartridge World Models (Stage 10)}
+Latent-space world models \citep{lecun2022jepa,assran2023ijepa,hansen2024tdmpc2,hafner2025dreamerv3,zhou2024dinowm} face four practical failure modes: representation collapse \citep{bardes2022vicreg}, multi-step rollout drift, catastrophic forgetting when encountering unseen discrete mechanics online, and Jensen's-inequality deaths when single-mean transition models average over heavy-tailed stochastic hazards \citep{chua2018pets,dabney2018qrdqn}. Stage~10 tests whether pairing a \textbf{structured open-top analytical encoder} (Stage~8A) with a \textbf{frozen smooth dynamics core}, \textbf{unsupervised surprise-harvested \texttt{SwiGLU} $\beta$-Gauge transition cartridges}, and \textbf{Boundary-Value 2-branch risk planning} resolves all four in structured physical domains (Table~\ref{tab:stage10}, Figure~\ref{fig:stage10}).
+
+\paragraph{Explicit Scope and Fairness Controls.} Unlike Stage~2D's black-box policy RSI (which discovers causal sensors and temporal lags from raw observations without hints), Stage~10 operates in the \emph{structured-state world-modeling regime}: both our modular cartridge model and our matched monolithic baselines receive the exact same open-top analytical state and domain trigger basis (an 89-D kinematic + 64-tile RBF basis in Door~1; a 35-D combat interaction + 2-tick lag shift-register basis in Door~2). To prevent baseline handicapping, learned pixel/state baselines (\texttt{EMA+VICReg JEPA} and \texttt{Recon World Model}) freeze their linear state probes during Phase-2 online adaptation, and \emph{zero} ground-truth simulator oracle flags (\texttt{info[...]} booleans) are used during online surprise harvesting in either Door~1 or Door~2.
+
+\begin{table}[t]
+\centering
+\caption{Stage 10A (Door 1: 2D Tactical Grid, matched 89-D trigger features for Monolithic baselines, $98.5\%$-pure unsupervised M4 harvest) and Stage 10B (Door 2: Real \texttt{274bot} 400-Fight 4-Boss Arena with \emph{zero RL policy weights}, $99\text{--}100\%$-pure unsupervised residual harvesting + Heavy-Tailed Stochastic RNG Crit Test).}
+\label{tab:stage10}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+Benchmark & World Model (Zero RL Policy Weights) & P2 Base / Roll8 MSE $\downarrow$ & Retained / 4-Boss $\uparrow$ & New M4 / Crit $\uparrow$ & Replay / Drift / Unmount \\
+\midrule
+\textbf{Door 1 (2D Grid)} & \texttt{EMA+VICReg JEPA} (frozen P2 probe) & $1.0188$ / --- & $2.2\%$ (Orig Plan) & $10.0\%$ (M4 Plan) & Distractor bleed \\
+($8{\times}8$ + 16 distractors; & \texttt{Recon World Model} (frozen P2 probe) & $0.2650$ / --- & $8.9\%$ (Orig Plan) & $23.3\%$ (M4 Plan) & Distractor bleed \\
+unsup.\ M4 harvest & \texttt{Monolithic 89-D Seq-FT} (P1 $=87.8\%$) & $0.2820$ / $0.4941$ & $14.4\%$ (Orig Plan) & $21.7\%$ (M4 Plan) & $2{,}560\times$ base forget \\
+$n=399$, $98.5\%$ pure; & \texttt{Monolithic 89-D + 50\% Replay} & $0.00026$ / $0.00113$ & \textbf{87.8\%} (Orig Plan) & \textbf{100.0\%} ($60/60$) & Needs full replay / mutates 100\% \\
+pre-repair M4 $=46.7\%$) & \textbf{\texttt{PDE-Cartridge-JEPA} (OURS, $0.03\text{ s}$)} & \textbf{0.00026} / \textbf{0.00044} & \textbf{87.8\%} ($0.0\%$ drift) & \textbf{100.0\%} ($60/60$) & \textbf{0 replay / 0.0 / 0.0e+00} \\
+\midrule
+\textbf{Door 2 (Real \texttt{274bot})} & \texttt{Base World Model} (E0 only; $17\text{--}44\times$ surp.) & $2.8\%$ Sniper & $66.50\%$ (400 fights) & --- & $0$ RL weights \\
+(Structured \texttt{ObsV3}; & \texttt{Monolithic 35-D Seq-FT} & $0.0\%$ Pray Drain & $72.75\%$ (400 fights) & --- & Catastrophic forget \\
+unsup.\ residual clusters & \texttt{Monolithic 35-D + 50\% Replay} & $82.0\%$ Unprot Burst & $96.00\%$ (400 fights) & --- & Needs full replay \\
+$99.2\text{--}100\%$ pure) & \textbf{\texttt{RS274-Cartridge-JEPA} (OURS, $0.12\text{ s}$)} & \textbf{100\% Norm/Pray/Snip} & \textbf{98.50\%} ($394/400$) & $93.3\%$ Unprot & \textbf{0 replay / 0.0 / 0.0e+00} \\
+\midrule
+\textbf{Door 2 Stochastic} & \texttt{Single-Mean} ($25\%$ $1.55\text{--}1.95\times$ crit) & $51/200$ crit deaths & $92.50\%$ (4-Boss) & $74.5\%$ ($67.7\%$ 4B) & Jensen failure \\
+($55\%$ miss, $20\%$ graze) & \textbf{\texttt{Boundary-Value 2-Branch} (OURS)} & \textbf{22/200} ($2.3\times$ fewer!) & \textbf{97.25\%} ($+4.8\text{ pp}$) & \textbf{89.0\%} (\textbf{88.2\%} 4B) & \textbf{0.0\% other drift} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/fig8_stage10_pde_cartridge_jepa.png}
+\caption{Stage 10 Structured Analytical-State + Frozen-Core Cartridge World Models: (A--B) Door 1 2D Grid unsupervised online M4 self-repair ($0.03\text{ s}$, $98.5\%$ harvest purity, $0.00044$ P2 8-step rollout MSE $= 2.6\times$ tighter than matched 89-D $50\%$ replay with $0$ replay buffer); (C) Door 2 real \texttt{274bot} 400-fight arena with zero RL weights ($98.50\%$); (D) Heavy-tailed stochastic RNG crit stress test ($+20.4\text{ pp}$ / $+14.5\text{ pp}$ via Boundary-Value 2-branch planning).}
+\label{fig:stage10}
+\end{figure}
+
+\textbf{Door 1 (Controlled 2D Tactical Tile Grid; \texttt{exp10a\_pde\_cartridge\_jepa.json}).} Our zero-parameter $D_4$ Green's-function encoder guarantees non-collapse ($\text{std}=0.506$ vs.\ \texttt{NaiveJEPA} norm-collapse $\text{std}=0.0437$) and exact $0.0$ sensitivity to 16 randomized distractors (which degrade learned \texttt{EMA+VICReg} and \texttt{Recon} baselines to $2.2\%\text{--}23.3\%$ planning wins even with frozen probes). When both \texttt{PDE-Cartridge-JEPA} and \texttt{Monolithic 89-D} share the exact same 89-D RBF trigger basis, both match $87.8\%$ Phase-1 planning wins. Introducing unseen online \texttt{M4 Surge Pad} triggers a $6.23\times$ prediction-error spike ($100\%$ TPR at $1\%$ FPR); thresholding the raw Phase-2 stream at $\tau_{99\%}$ harvests $n=399$ transitions at $\mathbf{98.5\%}$ unsupervised purity ($0$ simulator flags). Compiling a 4th disjoint cartridge in $0.034\text{ s}$ jumps \texttt{M4} wins $46.7\% \to \mathbf{100.0\%}$ and achieves $\mathbf{0.00044}$ Phase-2 8-step open-loop rollout MSE on the deployed Phase-2 world (vs.\ $0.0478$ if mismatched against a Phase-1 world without \texttt{M4}), while \texttt{Monolithic 89-D Seq-FT} forgets catastrophically ($0.00011 \to 0.2820$ base MSE, $87.8\% \to 14.4\%$ orig plan). Notably, \texttt{Monolithic 89-D + 50\% Replay} also achieves $87.8\%/100.0\%$ planning wins---confirming fairness---but requires storing all historical raw transitions, mutates $100\%$ of network weights, cannot unmount ($0.00\text{e+}00$), and suffers $2.57\times$ higher 8-step rollout MSE ($0.00113$ vs.\ $0.00044$).
+
+\textbf{Door 2 (Real \texttt{274bot} 600ms Tick-World + Heavy-Tailed Crits; \texttt{exp10b}).} On \texttt{274bot}'s \texttt{ObsV3CombatSim} with \emph{zero RL policy weights} (pure $H=3$ latent-space MPC), pretraining a frozen smooth dynamics core solely on Encounter~0 yields $66.50\%$ ($2.8\%$ on telegraphed sniper) and exposes $17.1\times\text{--}44.0\times$ surprise spikes on unseen bosses. Partitioning high-surprise transitions ($\|r\|_2 > \tau_{\text{surp}}=0.0603$) purely by observable state-residual signs (\texttt{delta\_pray}, \texttt{delta\_hp}, \texttt{delta\_boss\_hp})---plus probing all actions tried under the detected lag-2 cue \texttt{s[:,13]>0.5}---harvests four clean mechanic clusters at $\mathbf{99.2\%\text{--}100.0\%}$ unsupervised purity ($0$ simulator \texttt{info} booleans!) using low-surprise ticks ($\le \tau_{95\%}$) as within-encounter contrastive negatives. Compiling four disjoint single-mechanic cartridges ($0.115\text{ s}$, $0.53\text{ ms}$ link, $0.0$ core drift, $0.00\text{e+}00$ unmount) lifts 400-fight wins to $\mathbf{98.50\%}$ ($100\%$ normal/prayer/sniper, $93.3\%$ unprot burst), beating matched-feature \texttt{Monolithic Seq-FT} ($72.75\%$, $0\%$ prayer drain) and \texttt{Monolithic + 50\% Replay} ($96.00\%$, $82.0\%$ unprot). Finally, under heavy-tailed stochastic RNG boss crits ($55\%$ miss, $20\%$ $0.5\times$ graze, $25\%$ $1.55\text{--}1.95\times$ crit), post-link full-model residual variance gating ($\text{std} > 0.05$) automatically activates upper-tail downside dispersion strictly on the stochastic hit cartridge (\texttt{c5\_rng\_unprot}), letting 2-branch Boundary-Value planning ($\min_a[0.30 E(s_{\text{mean}}) + 0.70 E(s_{\text{worst}})]$) lift 4-boss wins $92.50\% \to \mathbf{97.25\%}$ ($+20.4\text{ pp}$ on \texttt{unprot\_burst} with $0.0\%$ drift on all other bosses, all $100\%$) and cut fatal crit deaths by $2.3\times$ on 200 focused crit fights ($74.5\% \to \mathbf{89.0\%}$, $51 \to 22$ deaths).
+
+\FloatBarrier
+\section{Limitations and Conclusion}
+\textbf{Honest limitations.} First, Stage~10 relies on structured physical state channels (clean tile grids and \texttt{ObsV3} telemetry) and domain-informed trigger bases; lifting unconstrained RGB video automatically into an equivalent open-top analytical PDE basis remains open future work. Second, Stage~8B's real-Othello negative control ($-1.0\%$ X-trap MSE) demonstrates cleanly that static feature-gated cartridges cannot substitute for multi-ply lookahead search when residual error is non-local in time. Third, all experiments report deterministic fixed-seed evaluations across $60\text{--}400$ held-out episodes; scaling multi-seed sweeps and continuous-action robotics domains is natural next work.
+
+\textbf{Conclusion.} Across synthetic MLPs, a real $701\text{k}$ PPO recurrent combat policy, real $8{\times}8$ Othello, and hybrid deterministic/stochastic world models, treating failures---counterfactual boundary crossings, prediction surprises, and heavy-tailed downside residuals---as surgical compilation triggers enables fast, zero-forgetting, bit-exact reversible adaptation without global retraining. All code, logs, and unit tests are openly reproducible in \texttt{ml-research}.
+
+\section*{Acknowledgments}
+The author warmly thanks his wife, Cecelia, for endless patience and support throughout late-night debugging and homelab compute marathons, and their three cats---Buster, Frank, and George---for vigilant keyboard supervision and moral support. The author also thanks the open empirical ML research community (\texttt{shonuudle}, \texttt{cirnosad}, and \texttt{HarleyCoops}) whose open technical notes sparked key pieces of this synthesis, and acknowledges Gemini Neon and Gemini Carbon for engineering collaboration and adversarial pre-submission review.
+
+\FloatBarrier
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}

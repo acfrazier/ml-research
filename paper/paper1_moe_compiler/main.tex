@@ -1,0 +1,448 @@
+\documentclass[11pt]{article}
+\usepackage[margin=0.95in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{natbib}
+\usepackage{array}
+\usepackage{placeins}
+
+\emergencystretch=2em
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{remark}{Remark}
+
+\title{\textbf{Localize, Carve, Compile, Link (\texttt{ld.nn}): Out-of-Core Causal Localization, Zero-SGD Core Carving, and Non-Interfering Expert Cartridges for Pretrained \texttt{SwiGLU} MoEs ($7\text{B}$ to $550\text{B}$)}}
+\author{
+  Austen Frazier\\
+  \small Independent Empirical ML Research (\texttt{ml-research})
+}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Adapting deployed Mixture-of-Experts (MoE) language models via dense Low-Rank Adaptation (LoRA) conflates \emph{where} a capability lives with \emph{how} to update it---splashing gradient updates across shared attention and state-space backbones, eroding collaborator persona (voice), and triggering severe subspace interference when merging independent adapters. We present a deterministic \textbf{weight-space compiler toolchain} for pretrained \texttt{SwiGLU} MoEs: \emph{Localize} $\to$ \emph{Carve} $\to$ \emph{Compile} $\to$ \emph{Link} (\texttt{ld.nn}). Every compiled skill cartridge occupies strictly disjoint exact-zero vacant neuron slots carved without SGD, mutates $0$ surviving core weights, materializes directly into stock \texttt{switch\_mlp} tensors with zero custom runtime kernels, unmounts bit-exactly ($0.00\text{e+}00$), and survives 4-bit quantization. Across four real open-weight MoE architectures spanning $7\text{B}$ to ${\sim}550\text{B}$ parameters---audited on strictly unseen 40-prompt Voice KL ($640$ positions, $0\%$ calibration overlap) and 32 unit-tested executable Python tasks: (1) on live $35\text{B}$ \texttt{Qwen4-35B-A3B}, 10-arm scale-preserving GGUF surgery uncovers an \emph{Early-Layer Voice-Killer Law} ($3.20\times$ higher gain per nat of Voice KL when freezing \texttt{L0--19} and DeltaNet); (2) on $7\text{B}$ \texttt{OLMoE}, zero-SGD \textbf{Delta-Ridge Cholesky carving} ($35\%$ cut, $10/32$ vs.\ $4/32$ Python for zero-centered ridge, $2.42\times$ cleaner Unseen-40 Voice KL), \textbf{asymptotic \texttt{SwiGLU} $\beta$-Gauge rescaling}, and \textbf{rank-32 SVD \texttt{ld.nn}} ($6.49\text{ MB}$/cartridge $= 124.1\times$ compression, $0$ SGD) scale to $K=8$ skills with three adversarial sibling pairs at $0.275$ NLL ($1.8\times\text{--}1.9\times$ below fair-tuned LoRA), $58.2\%$ API recall, $0.0\%$ sibling bleed, $0.00562$ Unseen-40 Voice KL ($23\times$ cleaner than tuned LoRA), and $12/32$ Python, while delivering $2.5\times\text{--}3.5\times$ real Rust \texttt{mlua} sandbox execution on $160$ verified \texttt{274bot} Luau scripts ($106\times$ cleaner BF16 / $225\times$ less extra 4-bit Voice KL); (3) scaling to $35\text{B}$ \texttt{Qwen4-35B-A3B} ($0\%$ DeltaNet/\texttt{L0--31} mutated) and $26\text{B}$ 3-pass looped-core \texttt{Inkling-2-Mini} ($0\%$ looped core \texttt{L6--17}$\times 3$ mutated) reveals $6.25\%$ micro-carving ($4.1\times$ lower Unseen-40 Voice KL than $25\%$ carving), wide $128{\times}4$ / $64{\times}8$ routing coverage ($91.8\%\text{--}94.7\%$ cov, $31\text{--}32/32$ and $19/32$ \texttt{Py-32}, zero-retraining $\beta$-Gauge Pareto dial hitting $4.5\times\text{--}9.3\times$ cleaner Unseen-40 Voice KL than even a fair uncarved 5-epoch Shared-Expert LoRA trained with explicit Core-anchor KL regularization), and zero-retraining coherent $1/K$ ensemble scaling; and (4) combining Substrate-style out-of-core layer-major streaming with 1-pass reverse causal pullback localizes causal experts across $35\text{B}$ \texttt{Qwen4} and ${\sim}550\text{B}$ \texttt{DeepSeek-V4.1-Flash} ($510.3\text{ GB}$ over SMB, $5.4\%$ disk read, $40.2\text{ GB}$ peak RSS, $r=0.90\text{--}0.91$, $100\%$ Top-5 recall down to \texttt{L18}), enabling true E8M0-ceiling-clamped FP4 \texttt{ue8m0} 8-neuron surgical edits ($0.000007\%$ of $550\text{B}$) that flip Top-1 prediction \texttt{'J'}$\to$\texttt{'U'} ($+9.97$ logits) with $0$ corrupted FP4 neighbor weights and $0.00078$ mean KL across genuinely routed controls.
+\end{abstract}
+
+\section{Introduction}
+Deploying specialized skills onto pretrained Mixture-of-Experts (MoE) language models \citep{fedus2022switch,dai2024deepseekmoe,muennighoff2025olmoe} still relies predominantly on dense Low-Rank Adaptation \citep{hu2022lora} applied across shared backbone projections. While convenient for a single downstream benchmark, dense shared-backbone LoRA fails along four practical systems axes:
+\begin{enumerate}
+  \item \textbf{Voice and backbone collateral damage:} Gradient updates splash into early representation layers and fragile recurrent/state-space blocks, degrading collaborator voice and reasoning even when the target skill requires only late-layer routing.
+  \item \textbf{Multi-skill merge interference:} Combining $K$ independently trained adapters onto shared matrices triggers destructive subspace collisions that Task Arithmetic \citep{ilharco2023task}, TIES-Merging \citep{yadav2023ties}, and DARE \citep{yu2024dare} struggle to prevent across near-neighbor domains sharing syntax or vocabulary.
+  \item \textbf{Post-merge quantization fragility:} Quantizing merged checkpoints to 4-bit (or FP4 microscaling formats; \citealp{rouhani2023microscaling}) amplifies shared-exponent perturbations across frozen weights unless weight edits respect quantization block geometry.
+  \item \textbf{Localization blind spots at frontier scale:} On $35\text{B}\text{--}550\text{B}$ checkpoints that exceed single-host RAM, finding \emph{which} experts and neurons cause a specific failure by exhaustive counterfactual ablation costs hundreds of forward passes and terabytes of disk I/O.
+\end{enumerate}
+
+We develop an end-to-end \textbf{weight-space compiler toolchain} built around one architectural invariant---keep the pretrained core frozen and compile every new capability into strictly disjoint exact-zero vacant neuron slots inside stock MoE tensors:
+\begin{equation}
+\label{eq:pipeline}
+\resizebox{0.92\linewidth}{!}{$\displaystyle
+  \text{Pretrained MoE}
+  \xrightarrow{\text{Localize (1-pass)}}
+  \text{Target Layers}
+  \xrightarrow{\text{Carve (0 SGD)}}
+  W_{\text{core}} + \mathcal{V}_{\text{vac}}
+  \xrightarrow{\text{Compile}}
+  \{\Delta W_k\}_{k=1}^K
+  \xrightarrow{\texttt{ld.nn}\;(\text{0 SGD})}
+  W_{\text{core}} + \sum_{k=1}^K \widetilde{\Delta W}_k.
+$}
+\end{equation}
+Because slot sets satisfy $S_i \cap S_j = \emptyset$ and $S_k \cap \text{Core} = \emptyset$, compiled cartridges mutate $0$ surviving core weights, merge into stock \texttt{switch\_mlp} tensors with zero custom runtime kernels, unmount bit-exactly ($0.00\text{e+}00$), and survive 4-bit quantization.
+
+\paragraph{Relationship to Prior Work.} Our pipeline bridges four research threads:
+\begin{itemize}
+  \item \emph{One-shot pruning and quantization:} Our Delta-Ridge Cholesky carver builds directly on Optimal Brain Surgeon \citep{hassibi1993obs}, SparseGPT \citep{frantar2023sparsegpt}, Wanda \citep{sun2024wanda}, SliceGPT \citep{ashkboos2024slicegpt}, and consumer-pullback pruning \citep{shonuudle2026pullback}, but repurposes freed neuron rows as exact-zero writable storage anchored to $W_{\text{orig},S}$ rather than compressing away capacity, alongside block-safe microscaling constraints complementary to GPTQ/AWQ \citep{frantar2023gptq,lin2024awq,rouhani2023microscaling}.
+  \item \emph{Model editing and side-memory localization:} Unlike ROME/MEMIT \citep{meng2022rome,meng2023memit}, MEND \citep{mitchell2022mend}, AlphaEdit \citep{fang2025alphaedit}, or WISE \citep{wang2024wise}, which inject low-rank edits or separate side-memory modules into dense MLPs, we compile full multi-token coding skills directly inside native MoE expert vacant slots with zero inference-graph modifications.
+  \item \emph{Dataless merging and modular routing:} Our closed-form Gram-matrix linker \texttt{ld.nn} shares the second-moment closed-form spirit of RegMean \citep{jin2023regmean} and the post-hoc routing motivation of PHATGOOSE \citep{muqeeth2024phatgoose} and orthogonal continual adapters (O-LoRA, AdapterSoup; \citealp{wang2023olora,chronopoulou2023adaptersoup}). Crucially, rather than averaging colliding shared weights, \texttt{ld.nn} leaves every cartridge's $(W_{\text{up}}, W_{\text{down}})$ untouched in disjoint slots and solves only the contrastive \texttt{SwiGLU} \texttt{gate\_proj} hardware switch via rank-32 SVD sufficient statistics ($6.49\text{ MB}$/cartridge).
+  \item \emph{Gradient-based causal localization:} Our 1-pass reverse expert/neuron pullback instantiates Attribution Patching \citep{nanda2023atp}, Edge Attribution Patching \citep{syed2024eap}, AtP* \citep{kramar2024atpstar}, and integrated-gradient style linear approximations \citep{sundararajan2017ig,conmy2023acdc} directly inside a Substrate-style out-of-core layer-major streaming engine \citep{cooper2026substrate}, scaling zero-disk-read backward localization to a $510.3\text{ GB}$ ${\sim}550\text{B}$ FP4 MoE on a single 128 GB workstation.
+\end{itemize}
+A companion paper \emph{(Paper~II: Failure Is All You Need, Frazier 2026)} applies the same frozen-core disjoint-slot principles to RL control policies, analytical $D_4$/$S^2$ PDEs, and self-repairing cartridge JEPA world models.
+
+\section{Physical Mechanisms: Microscaling Dead Slots and the Voice-Killer Law}
+
+\subsection{MXFP4 Block-Axis Asymmetry, Two-Factor Law, and E8M0-Safe Compilation (Stage 3)}
+Public inspection of Mistral 5 Nano 95B reported $1{,}273{,}614$ exact-zero \texttt{w2} (\texttt{down\_proj}) columns across all 27 layers, $0$ exact-zero \texttt{w1} rows, and a 50/50 $\pm 0.0$ sign split \citep{basalt3690}. We reproduce and explain this phenomenon mechanistically via \textbf{MXFP4 block-axis asymmetry} \citep{rouhani2023microscaling}: standard \texttt{[out, in]} GEMM layout groups 32-element E8M0-scaled FP4 blocks along \texttt{in\_features}. Every \texttt{w1} block lies wholly inside one neuron row (its own scale follows its own decay, giving $0$ dead \texttt{w1} rows), whereas each \texttt{w2} block spans 32 neighboring neurons sharing a single E8M0 exponent scale $s_{\text{block}}$. Once cumulative AdamW weight decay crosses $\int \eta_t \lambda\,dt \approx 2.5\text{--}3.2$, dormant neurons decay below $0.25\,s_{\text{block}}$ and quantize to exact $\pm 0.0$ ($1{,}136/4{,}096$ dead \texttt{w2} slots at $\int=5.55$, collapsing to $0$ dead slots when quantizing along \texttt{dim=-2}).
+
+Streaming forensics across $3.83\text{M}$ real frontier FP4 \texttt{SwiGLU} neurons (\texttt{DeepSeek-V4.1-Flash} MXFP4 and \texttt{Inkling-2-Mini} NVFP4/Q8\_0) found $0$ exact-zero \texttt{w2} columns, establishing a \textbf{Two-Factor Law}: native exact-zero \texttt{w2} vacancies arise only when shared-neuron FP4 blocks along \texttt{in\_features} meet a hard-zero activation dead zone (ReLU/ReLU$^2$, not smooth non-zero SiLU). Critically, when writing edits into dead or live FP4 \texttt{w2} slots, naive FP32 writes bump shared E8M0 block scales and silently corrupt $34{,}887$ frozen neighbor weights ($-22.1\%$ worst-patch accuracy drop; Figure~\ref{fig:mxfp4}B). Enforcing an \textbf{E8M0 ceiling clamp} $|w_{r,j}| \le 6.0\,s_{\text{existing}}$ with STE rounding cuts frozen neighbor corruption to exactly $\mathbf{0}$ while hitting $92.8\%$ base / $83.3\%$ All-10 / $74.2\%$ worst-patch accuracy (vs.\ AdamW $84.4\% / 76.2\% / 49.4\%$). We verify this exact ceiling clamp directly on ${\sim}550\text{B}$ \texttt{DeepSeek-V4.1-Flash} FP4 \texttt{ue8m0} weights in Section~\ref{sec:stage9}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/fig4_door_c_rsi_and_mxfp4.png}
+\caption{(B) Stage 3 E8M0-safe MXFP4 compilation: naive FP32 writes into shared-exponent \texttt{w2} blocks corrupt $34{,}887$ frozen neighbors ($-22.1\%$ worst-patch drop), whereas ceiling clamping $|w_{r,j}| \le 6.0\,s_{\text{existing}}$ yields $0$ corrupted neighbors and $74.2\%$ worst-patch accuracy. (Panel A summarizes companion Paper~II's Stage~2D control benchmark.)}
+\label{fig:mxfp4}
+\end{figure}
+
+\subsection{Early-Layer Voice-Killer Law in Live Frontier LoRAs (Stage 4B-2)}
+Exact QR-SVD forensics on a real production \texttt{omp} tool-use LoRA ($r=16$, $50.2\text{ MB}$) trained on hybrid DeltaNet/MoE \texttt{Qwen4-35B-A3B} exposed why shared-backbone LoRA breaks collaborator voice: $100\%$ of adapter Frobenius energy resided on the shared backbone ($0\%$ routed MoE experts), $30.5\%$ landed inside fragile GatedDeltaNet projections (\texttt{in\_proj\_z}, \texttt{ssm\_out}), $54.6\%$ concentrated in Rank~1, and $60.0\%$ resided in late layers \texttt{L20--L39}.
+
+A 10-arm scale-preserving GGUF surgery factorial (all 10 arms scored on disjoint \texttt{omp} NLL and Voice KL, with 8/10 arms evaluated live on Apple Silicon Metal via \texttt{llama-server}; Table~\ref{tab:qwen4}, Figure~\ref{fig:qwen4}) establishes three empirical laws with $\$0$ retraining:
+\begin{enumerate}
+  \item \textbf{Rank denoising:} Singular modes $9\text{--}16$ carry almost pure noise---\texttt{raw\_svd\_r8} retains $99.8\%$ of disjoint \texttt{omp} NLL gain at $2.76\times$ smaller size, and excising DeltaNet + rank-8 SVD cures runaway 2048-token truncations ($100\%$ syntax-clean tool calls at $-49\%$ output tokens).
+  \item \textbf{Early-Layer Voice-Killer Law:} Every adapter modifying early layers \texttt{L0--L19} stays pinned near $0.184\text{--}0.205$ gain/nat of Voice KL; zeroing \texttt{L0--L19} and DeltaNet (\texttt{late\_only\_r8}) jumps $3.20\times$ off the frontier to $\mathbf{0.589}$ gain/nat ($6.3\times$ lower Voice KL, $0$ repetition loops).
+  \item \textbf{Voice-vs-Routing Tradeoff:} Including \texttt{deltanet\_only\_r16} and per-arm \texttt{Tool Jacc} in Table~\ref{tab:qwen4} reveals a sharp nuance: DeltaNet updates drive high tool-name Jaccard ($0.271$ vs.\ $0.118$ base / $0.090$ \texttt{late\_only\_r8}) at the price of severe Voice KL ($0.965$ nats). This explains why moving skill storage out of shared DeltaNet entirely into late routed MoE vacant slots (Sections~\ref{sec:method}--\ref{sec:stage7}) is architecturally required to achieve \emph{both} high API accuracy and near-zero voice drift.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{Stage 4B-2 \texttt{Qwen4-35B-A3B} 10-arm scale-preserving GGUF LoRA surgery factorial ($\$0$ retraining; 10/10 arms evaluated on disjoint \texttt{OMP} NLL \& Voice KL, 8/10 arms evaluated live on Metal where all tested arms passed $45/45$ CopyMem). Including \texttt{deltanet\_only\_r16} and \texttt{Tool Jacc} exposes the DeltaNet voice-vs-routing tradeoff.}
+\label{tab:qwen4}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+Surgical Arm & Size & Disjoint \texttt{OMP} $\Delta$NLL (\% raw) & Voice KL $\downarrow$ & \texttt{OMP}/VKL $\uparrow$ & Live Clean & Tool Jacc & Tok / Loops \\
+\midrule
+\texttt{base} & $0\text{ MB}$ & $+0.0000$ ($0\%$) & $0.000$ & --- & $91.7\%$ & $0.118$ & $385$ / $0$ \\
+\texttt{raw\_ckpt73} (\texttt{L0--39}, $r=16$) & $50.2\text{ MB}$ & $-0.2505$ ($100.0\%$) & $1.365$ & $0.184$ & $75.0\%$ & $0.104$ & $538$ / $1$ \\
+\texttt{raw\_svd\_r8} (\texttt{L0--39}, $r=8$) & $18.2\text{ MB}$ & \textbf{$-$0.2499 (99.8\%)} & $1.218$ & $0.205$ & --- & --- & --- \\
+\texttt{no\_deltanet\_r16} (\texttt{L0--39}, no DN) & $30.5\text{ MB}$ & $-0.1977$ ($78.9\%$) & $1.085$ & $0.182$ & $75.0\%$ & $0.174$ & $580$ / $1$ \\
+\texttt{no\_deltanet\_r8} (\texttt{L0--39}, no DN) & $15.3\text{ MB}$ & $-0.1958$ ($78.2\%$) & $1.027$ & $0.191$ & \textbf{100.0\%} & $0.111$ & \textbf{275} / $1$ \\
+\texttt{no\_deltanet\_r4} (\texttt{L0--39}, no DN) & $7.7\text{ MB}$ & $-0.1924$ ($76.8\%$) & $1.061$ & $0.181$ & \textbf{100.0\%} & $0.104$ & $289$ / $1$ \\
+\texttt{deltanet\_only\_r16} (\texttt{L0--39}, DN only) & $19.7\text{ MB}$ & $-0.1563$ ($62.4\%$) & $0.965$ & $0.162$ & $91.7\%$ & \textbf{0.271} & $307$ / $0$ \\
+\texttt{late\_all\_r16} (\texttt{L20--39}, w/ DN) & $18.1\text{ MB}$ & $-0.1903$ ($75.9\%$) & $0.443$ & $0.430$ & --- & --- & --- \\
+\texttt{late\_all\_r8} (\texttt{L20--39}, w/ DN) & $9.1\text{ MB}$ & $-0.1876$ ($74.9\%$) & $0.458$ & $0.409$ & $83.3\%$ & $0.160$ & $452$ / $2$ \\
+\textbf{\texttt{late\_only\_r8} (\texttt{L20--39}, no DN)} & \textbf{7.6 MB} & $-0.1284$ ($51.3\%$) & \textbf{0.218} & \textbf{0.589} & \textbf{91.7\%} & $0.090$ & $390$ / \textbf{0} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.80\linewidth]{figures/fig2_qwen4_voice_killer_pareto.png}
+\caption{Stage 4B-2 Pareto frontier on live \texttt{Qwen4-35B-A3B} showing the Early-Layer Voice-Killer Law: freezing \texttt{L0--19} and DeltaNet (\texttt{late\_only\_r8}) achieves $3.20\times$ higher \texttt{OMP} gain per nat of Voice KL ($0.589$ vs.\ $0.184$).}
+\label{fig:qwen4}
+\end{figure}
+
+\FloatBarrier
+\section{Methodology: Carve, Compile, and Link (\texttt{ld.nn})}
+\label{sec:method}
+
+\subsection{Zero-SGD Delta-Ridge Cholesky Carving}
+Because pretrained \texttt{SwiGLU} MoEs have $0$ native dead \texttt{w2} slots (Two-Factor Law), we manufacture exact-zero vacant slots cleanly in one pass without SGD. Given calibration hidden activations $A_e \in \mathbb{R}^{n_e \times d_{\text{ff}}}$ for expert $e$ in layer $\ell$, we score each neuron via
+\begin{equation}
+  I_{e,j} = \|A_{e,:,j}\|_2^2 \,(w_{d,j}^\top G_\ell w_{d,j}),
+\end{equation}
+using unweighted $G_\ell = I$ (analogous to Wanda/SparseGPT local layerwise reconstruction \citealp{sun2024wanda,frantar2023sparsegpt}) across all $7\text{B}\text{--}35\text{B}$ experiments in this paper (consumer-pullback $G_\ell$ is analyzed in Stage~4A of companion Paper~II). Retaining the top-$k_{\text{keep}}$ indices $S$, we zero the carved set $C = S^c$ across \texttt{gate\_proj}, \texttt{up\_proj}, and \texttt{down\_proj}, and solve a cascading FP64 Cholesky system strictly for the \emph{residual absorption delta} $\Delta_S = W_S - W_{\text{orig},S}$:
+\begin{align}
+\label{eq:deltaridge}
+  \min_{\Delta_S}\; \bigl\|A_S \Delta_S^\top - A_C W_{\text{orig},C}^\top\bigr\|_F^2 + \lambda \|\Delta_S\|_F^2
+  &\;\Longrightarrow\;
+  (A_S^\top A_S + \lambda I)\,\Delta_S^\top = A_S^\top A_C W_{\text{orig},C}^\top, \nonumber \\
+  W_S &= W_{\text{orig},S} + \Delta_S.
+\end{align}
+Crucially, zero-centered ridge ($\lambda \|W_S\|_F^2$) shrinks undersampled directions ($n_e < k_{\text{keep}}$) toward zero, wrecking out-of-calibration coding syntax. Delta-Ridge anchors every unvisited direction at exact pretrained $W_{\text{orig},S}$, preserving executable Python and collaborator voice (verified in a matched-35\% ablation in Section~\ref{sec:stage5}).
+
+\subsection{Virtual-Bias \texttt{SwiGLU} Hardware Gating and Asymptotic $\beta$-Gauge Rescaling}
+Probing \texttt{OLMoE}'s bias-free post-attention \texttt{RMSNorm} stream reveals a near-constant virtual-bias direction $v_{\text{bias}} = (C_{\text{core}} + 0.1 I)^{-1}\mu_{\text{core}}$ normalized to $\mathbb{E}_{\text{core}}[x^\top v_{\text{bias}}] = 1$ ($\text{std}=1.4\%$). Setting a cartridge's \texttt{gate\_proj} row to a closed-form contrastive Ridge vector $w_{\text{gate}} = \gamma(w_r - \tau v_{\text{bias}})$ opens on $97.1\%$ of unseen skill tokens ($\text{RMS } 7.34$) while staying $7{,}343\times$ quieter on unseen Core ($\text{RMS } 0.001$, $0.0\%$ false triggers), leaving only $(W_{\text{up}}, W_{\text{down}})$ inside disjoint vacant indices to train smoothly (or training all three matrices $(W_{\text{gate}}, W_{\text{up}}, W_{\text{down}})$ jointly inside vacant slots on fine-grained $26\text{B}\text{--}35\text{B}$ MoEs).
+
+When $K$ cartridges are mounted simultaneously, however, $K-1$ off-target gates sitting in SiLU's negative trough ($\min_{z<0}\text{silu}(z) = \text{silu}(-1.28) = -0.2785$) inject reversed-sign residual noise that accumulates linearly with $K$.
+
+\begin{theorem}[Asymptotic Zero-Retraining \texttt{SwiGLU} $\beta$-Gauge Rescaling]
+\label{thm:beta}
+For any \texttt{SwiGLU} slot $(w_{\text{gate}}, w_{\text{up}}, w_{\text{down}})$ and gauge factor $\beta > 1$, the rescaling $(w_{\text{gate}}, w_{\text{up}}) \mapsto (\beta w_{\text{gate}}, \beta^{-1} w_{\text{up}})$ produces hidden activation $h'(x) = \phi_\beta(z)(x^\top w_{\text{up}})$ where $z = x^\top w_{\text{gate}}$ and $\phi_\beta(z) = \beta^{-1}\text{silu}(\beta z) = z / (1 + e^{-\beta z})$. Then:
+\begin{enumerate}
+  \item \textbf{Exponential off-target suppression ($z < 0$):} $|\phi_\beta(z)| = |z|/(1 + e^{\beta|z|}) \le |z|e^{-\beta|z|}$, driving the $-0.2785$ SiLU negative trough to $O(e^{-\beta|z|})$ ($>100\times$ suppression at $z=-3, \beta=3$).
+  \item \textbf{Asymptotic positive-ray preservation ($z > 0$):} $\phi_\beta(z)$ exceeds $\text{silu}(z)$ by the exact bounded positive gain shift
+  \begin{equation}
+  \label{eq:beta_bound}
+    0 \;<\; \phi_\beta(z) - \text{silu}(z) \;=\; z\bigl(\sigma(\beta z) - \sigma(z)\bigr) \;\le\; z\,e^{-z},
+  \end{equation}
+  which vanishes exponentially for strongly active triggers ($<0.1\%$ at $z=+2.3, \beta=3$) while inducing a finite transition-band boost for small $z \in (0, 1.2]$ (e.g., $+32.9\%$ at $z=0.8, \beta=3$).
+\end{enumerate}
+\end{theorem}
+
+\begin{remark}[Clamped \texttt{SwiGLU} and Group-Quantization Interaction]
+Because of the transition-band boost in Eq.~\eqref{eq:beta_bound}---and because architectures with clamped \texttt{SwiGLU} (e.g., $\text{clip}(\beta z, \cdot, 10)$) or 64-element group quantization on \texttt{up\_proj}/\texttt{down\_proj} alter the dynamic range when scaling $\beta w_{\text{gate}}$ and $\beta^{-1}w_{\text{up}}$---$\beta$ operates practically as a continuous, zero-retraining \textbf{Pareto dial} trading skill sharpness against Voice KL (Section~\ref{sec:stage7}) rather than a literal identity for weakly active triggers.
+\end{remark}
+
+\subsection{Zero-SGD Cartridge Linker (\texttt{ld.nn}) and $124\times$ Rank-32 SVD Compression}
+Each compiled cartridge records only per-layer second-moment sufficient statistics of its own answer activations $(\mu_{a,k}, C_{a,k}, \bar{g}_k)$ and Token-0 / prompt boundary activations $(\mu_{0,k}, C_{0,k}, \mu_{p,k}, C_{p,k})$---preventing the answer-only linking failure where discriminative gates cheat on already-generated API tokens and stay shut at Token~0 (\texttt{<|assistant|>}\allowbreak\texttt{\char`\\n}). At link time ($0$ SGD, $0$ raw data, $W_{\text{down}}$ untouched), \texttt{ld.nn} weights sibling cartridge $j \neq k$ by squared cosine similarity $s_{kj} \propto \max(0.1,\cos(\mu_{a,k},\mu_{a,j}))^2$ to form aggregate sibling statistics $(\mu_{\text{sib}}, C_{\text{sib}})$, self-calibrates Token-0 target $z_{0,k} = \text{clip}(\text{silu}(\mu_{0,k}^\top w_{\text{gate},k}^{\text{orig}}) + 0.45, 0.80, 1.15)$, solves the $D \times D$ Target-Value Ridge system
+\begin{align}
+\label{eq:ldnn}
+  &\bigl(w_a C_{a,k} + w_0 C_{0,k} + w_{\text{sib}} C_{\text{sib}} + w_c C_{\text{core}} + w_p C_{p,k} + \lambda I\bigr)w_k \nonumber \\
+  &\qquad = w_a (1.06\bar{g}_k)\mu_{a,k} + w_0 z_{0,k}\mu_{0,k} + z_-\bigl(w_{\text{sib}}\mu_{\text{sib}} + w_c\mu_{\text{core}} + 0.5 w_p \mu_{p,k}\bigr),
+\end{align}
+with default weights $(w_a, w_0, w_{\text{sib}}, w_c, w_p) = (1.5, 1.5, 2.5, 1.5, 0.5)$, off-target suppression floor $z_- = -2.5$, and ridge $\lambda = 0.05$, and applies Theorem~\ref{thm:beta} ($\beta = 3.0$). Linking all $K=8$ cartridges across \texttt{L8--L15} of $7\text{B}$ \texttt{OLMoE} runs in $3.88\text{ s}$.
+
+\paragraph{Low-Rank SVD Storage Compression.} Storing full FP32 $D \times D$ second-moment matrices across 8 layers and 3 activation streams consumes $805.7\text{ MB}$ per cartridge on \texttt{OLMoE} ($D=2048$). Compressing each symmetric positive semi-definite matrix via rank-$r$ truncated eigendecomposition $C \approx U_r \operatorname{diag}(\sigma_r) U_r^\top$ ($r=32$) slashes linker metadata $\mathbf{124.1\times}$ down to $\mathbf{6.49\text{ MB}}$/cartridge while matching or improving every $K=8$ metric (Section~\ref{sec:stage5}).
+
+\subsection{Strictly Held-Out Pre-arXiv Audit Protocol}
+Early internal checkpoints measured collaborator Voice KL on the same 8 conversational anchors used in core calibration (\texttt{old8}, 128 positions) and evaluated coding retention on 8 Python functions (\texttt{Py-8}). To eliminate any train-on-test leakage and raise statistical power, we audit all major models on a strictly disjoint evaluation suite (\texttt{heldout\_eval\_suite.py}):
+\begin{itemize}
+  \item \textbf{\texttt{VKL-40} (Unseen 40-Prompt Voice KL):} 40 newly authored conversational, technical, and reasoning prompts ($640$ tail token positions, $0\%$ overlap with any calibration or training prompt).
+  \item \textbf{\texttt{Py-32} (Executable Python \texttt{pass@1}):} 32 unit-tested MBPP-style Python coding tasks ($4\times$ larger than \texttt{Py-8}), executed under a 2-second \texttt{SIGALRM} timeout to prevent generated infinite loops from hanging evaluation.
+\end{itemize}
+
+\FloatBarrier
+\section{Real-Metal Experiments on $7\text{B}$ \texttt{OLMoE} (Stages 4C, 5, 6, and Audit 11A)}
+\label{sec:stage5}
+We evaluate natively in BF16 and 4-bit MLX on \texttt{allenai/OLMoE-1B-7B-0125-Instruct} \citep{muennighoff2025olmoe} ($6.92\text{B}$ total, $16\text{L}\times 64\text{E} = 1{,}048{,}576$ real \texttt{SwiGLU} neurons, top-8 routing; untouched parent \texttt{Py-32} $= 16/32$).
+
+\subsection{Carving Frontier, Matched-35\% Delta-Ridge Ablation, and Stage 4C Merge}
+Figure~\ref{fig:carve4c}A maps the zero-SGD carving frontier: cascading FP64 Cholesky beats magnitude pruning by $500\times$ Core perplexity at $70\%$ cut ($2.41\text{B}$) and $2{,}160\times$ at $80\%$ ($1.77\text{B}$). To verify that Delta-Ridge outperforms zero-centered ridge at the \emph{exact same cut level}, Audit~11A compares both methods head-to-head at a matched $35\%$ MoE cut ($4.67\text{B}$, $366{,}592$ vacant slots):
+\begin{center}
+\small
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+Matched $35\%$ MoE Cut ($4.67\text{B}$ \texttt{OLMoE}) & Core NLL $\downarrow$ & Unseen \texttt{VKL-40} vs.\ Parent $\downarrow$ & Argmax-40 $\uparrow$ & \texttt{Py-32} $\uparrow$ \\
+\midrule
+Zero-Centered Cholesky Ridge ($35\%$ cut) & $2.7872$ & $1.6637$ nats & $52.2\%$ & $4/32$ ($12.5\%$) \\
+\textbf{Delta-Ridge Cholesky (OURS, $35\%$ cut)} & \textbf{2.5967} & \textbf{0.6876 nats ($2.42\times$ cleaner)} & \textbf{68.3\%} & \textbf{10/32 ($2.5\times$!)} \\
+\bottomrule
+\end{tabular}}
+\end{center}
+In Stage~4C on the aggressively $70\%$-carved $2.41\text{B}$ core (Figure~\ref{fig:carve4c}B, matched $6.29\text{M}$ params/skill), zero-retraining 2-way merge (\texttt{274bot\_luau} + \texttt{win95\_68k}) gives \texttt{vacant\_expert\_slot} $69.2\%/63.6\%$ API recall, $7.2\times\text{--}8.8\times$ less merge interference, $6.9\times$ less Core drift, $8.3\times$ less Voice KL ($0.068$), and $0.00\text{e+}00$ unmount precision versus collapsed LoRA merges ($19.2\%/36.4\%$ full, $3.9\%/36.4\%$ late).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/fig3_carving_frontier_and_4c.png}
+\caption{(A) Zero-SGD carving rate-distortion frontier on $7\text{B}$ \texttt{OLMoE}. (B) Stage 4C $70\%$-carved $2.41\text{B}$ zero-retraining 2-way merge at matched $6.29\text{M}$ params/skill.}
+\label{fig:carve4c}
+\end{figure}
+
+\subsection{Stage 5: $K=1 \to 8$ Scaling, Adversarial Siblings, Fair-Tuned LoRA, and SVD-32 \texttt{ld.nn}}
+On the $35\%$-carved $4.67\text{B}$ Delta-Ridge core, we independently compile 8 novel API domains ($8$ train / $4$ test each) containing 3 adversarial sibling pairs (\texttt{274bot Combat} vs.\ \texttt{Quest} Luau, Python \texttt{qbus} vs.\ \texttt{qsql}, \texttt{Win95-68k C} vs.\ \texttt{68040 Asm}) at exact matched $4{,}194{,}304$ trainable params/skill ($2.23\%$ of vacant slots across all 8 skills). Table~\ref{tab:stage5} and Figure~\ref{fig:stage5} disclose all five scaling regimes ($K=1, 2_{\text{dist}}, 2_{\text{sib}}, 4, 8$) alongside Audit~11A's strictly unseen \texttt{VKL-40}, \texttt{Py-32}, rank-32 SVD \texttt{ld.nn}, and a \textbf{fairly tuned LoRA baseline} ($\text{lr}=10^{-4}, \alpha=16$ vs.\ the aggressive $\text{lr}=3.5\times 10^{-4}$ used in initial sweeps).
+
+\begin{table}[t]
+\centering
+\caption{Stage 5 + Audit 11A real-metal $7\text{B}$ \texttt{OLMoE} ($4.67\text{B}$ Delta-Ridge core) across all regimes ($K=1\to 8$), strictly unseen 40-prompt Voice KL (\texttt{VKL-40}, $640$ positions), 32-task executable Python (\texttt{Py-32}), rank-32 SVD \texttt{ld.nn} ($6.49\text{ MB}$/cartridge), and fair-tuned $\text{lr}=10^{-4}$ LoRA.}
+\label{tab:stage5}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{llccccc}
+\toprule
+Regime & Method ($0$ SGD Merge) & Skill NLL $\downarrow$ & API Rec.\ $\uparrow$ & Bleed $\downarrow$ & Voice KL (\texttt{old8} / \textbf{\texttt{VKL-40}}) $\downarrow$ & \texttt{Py-32} $\uparrow$ \\
+\midrule
+$K=1$ Single & \texttt{vacant\_slot\_linked} / \texttt{lora\_sqrt} & $0.111$ / \textbf{0.076} & $88.9\%$ / $88.9\%$ & $0.0\%$ & \textbf{0.0064} / $0.2857$ (\texttt{old8}) & --- \\
+$K=2$ Distinct & \texttt{vacant\_slot\_linked} / \texttt{blind} / \texttt{lora\_sqrt} & $0.246$ / \textbf{0.234} / $0.259$ & $62.8\%$ / \textbf{78.3\%} / $55.6\%$ & $0.0\%$ & \textbf{0.0015} / $0.0106$ / $0.3218$ & --- \\
+\midrule
+$K=2$ Siblings & \textbf{\texttt{vacant\_slot\_linked} (OURS)} & \textbf{0.101} & \textbf{76.7\%} & \textbf{0.0\%} & \textbf{0.0019} (\texttt{old8}) & --- \\
+(\texttt{S1+S5} Luau) & \texttt{vacant\_slot\_blind} & $0.494$ & $16.7\%$ & $12.5\%$ & $0.0124$ & --- \\
+& \texttt{lora\_full\_sqrt} / \texttt{ties} ($\text{lr}=3.5\text{e-}4$) & $0.106$ / $0.123$ & $48.6\%$ / $38.9\%$ & $37.5\%$ / $50.0\%$ & $0.3380$ / $0.3337$ & --- \\
+\midrule
+$K=4$ Mixed & \textbf{\texttt{vacant\_slot\_linked} (OURS)} & \textbf{0.239} & $43.0\%$ & \textbf{0.0\%} & \textbf{0.0032} (\texttt{old8}) & --- \\
+(\texttt{S1--S4}) & \texttt{vacant\_slot\_blind} & $0.401$ & $40.7\%$ & $25.0\%$ & $0.0234$ & --- \\
+& \texttt{lora\_full\_sqrt} / \texttt{ties} ($\text{lr}=3.5\text{e-}4$) & $0.293$ / $0.336$ & \textbf{65.0\%} / $62.3\%$ & $0.0\%$ & $0.3310$ / $0.3418$ & --- \\
+\midrule
+$K=8$ All (BF16) & \textbf{\texttt{vacant\_slot\_linked} (full stats)} & $0.278$ & $52.0\%$ & \textbf{0.0\%} & $0.0058$ / \textbf{0.00622} & \textbf{12/32} \\
+(All 3 Siblings; & \textbf{\texttt{vacant\_linked\_svd32} ($6.49\text{ MB}$, $124\times$)} & \textbf{0.275} & \textbf{58.2\%} & \textbf{0.0\%} & --- / \textbf{0.00562} & \textbf{12/32} \\
+Audit 11A) & \texttt{vacant\_slot\_blind} & $1.022$ & $23.6\%$ & $12.5\%$ & $0.0643$ / --- & --- \\
+& \texttt{lora\_lr35e4\_sqrt} / \texttt{ties} (high LR) & $0.633$ / $0.791$ & $45.5\%$ / $35.2\%$ & $0.0\%$ & $0.349$ / $0.826$--$0.891$ & $0/32$ \\
+& \texttt{lora\_tuned\_lr1e4\_sqrt} (fair $\alpha=16$) & $0.501$ & $47.5\%$ & $0.0\%$ & --- / $0.12907$ ($23\times\uparrow$) & $9/32$ \\
+& \texttt{lora\_tuned\_lr1e4\_ties} (fair $\alpha=16$) & $0.523$ & $49.7\%$ & $0.0\%$ & --- / $0.12832$ ($23\times\uparrow$) & $11/32$ \\
+\midrule
+$K=8$ 4-Bit & \texttt{carved\_core\_4bit} (empty core floor) & $2.085$ & $6.8\%$ & $0.0\%$ & --- / $0.1645$ (floor) & $9/32$ \\
+(${\sim}2.4\text{ GB}$; & \textbf{\texttt{vacant\_slot\_linked\_4bit} (OURS)} & \textbf{0.297} & \textbf{51.4\%} & \textbf{0.0\%} & --- / \textbf{0.1663 ($+$0.0018)} & $8/32$ \\
+Audit 11A) & \texttt{lora\_tuned\_lr1e4\_ties\_4bit} (fair) & --- & --- & --- & --- / $0.2423$ ($+0.0778$, $43\times$) & \textbf{12/32} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/fig1_stage5_k_scaling_and_siblings.png}
+\caption{Stage 5 scaling on $7\text{B}$ \texttt{OLMoE}: (A) held-out custom API recall $K=1 \to 8$; (B) $0.0\%$ adversarial sibling cross-bleed across all regimes for \texttt{ld.nn}; (C) flat Voice KL vs.\ $K$ (\texttt{old8}; see Table~\ref{tab:stage5} for strictly unseen \texttt{VKL-40} and \texttt{Py-32}); (D) BF16 and post-merge 4-bit survival.}
+\label{fig:stage5}
+\end{figure}
+
+\paragraph{Audit 11A Key Findings.} Four findings stand out when evaluating on strictly unseen \texttt{VKL-40} and \texttt{Py-32}:
+\begin{enumerate}
+  \item \textbf{Zero anchor leakage for \texttt{ld.nn}, massive leakage for high-LR LoRA:} \texttt{vacant\_slot\_linked} holds nearly identical Voice KL on strictly unseen 40 prompts (\texttt{0.00622} vs.\ \texttt{0.00578} on old 8), whereas high-LR LoRA had severely overfit the old 8 anchors, exploding from $0.35 \to 0.83\text{--}0.89$ nats on unseen prompts ($143\times\text{--}159\times$ worse than ours).
+  \item \textbf{Rank-32 SVD \texttt{ld.nn} acts as mild spectral regularization:} Compressing Gram metadata $124.1\times$ ($805.7 \to 6.49\text{ MB}$/cartridge) \emph{improves} $K=8$ NLL ($0.275$), API recall ($58.2\%$), and Unseen-40 Voice KL ($0.00562$) while maintaining $12/32$ \texttt{Py-32}.
+  \item \textbf{Fair-tuned $\text{lr}=10^{-4}$ LoRA rescues Python but still trails decisively:} Lowering LoRA learning rate rescues its Python synthesis ($0/32 \to 9\text{--}11/32$), validating fair hyperparameter tuning; yet \texttt{vacant\_linked\_svd32} still beats fair-tuned LoRA by $1.8\times\text{--}1.9\times$ in skill NLL ($0.275$ vs.\ $0.501/0.523$), $+8.5\text{--}10.7\text{ pp}$ in API recall, $\mathbf{23\times}$ in Unseen-40 Voice KL ($0.00562$ vs.\ $0.1283$), and BF16 \texttt{Py-32} ($12/32$ vs.\ $9\text{--}11/32$).
+  \item \textbf{Honest regime boundaries:} When $K=2$ skills are completely unrelated ($K=2_{\text{dist}}$), blind unlinked slots achieve higher greedy recall ($78.3\%$ vs.\ $62.8\%$) because repulsive linking is unnecessary; at $K=4_{\text{mixed}}$, $1/\sqrt{K}$ LoRA briefly edges greedy recall ($65.0\%$ vs.\ $43.0\%$) before degrading at $K=8$; and after 4-bit quantization, fair-tuned LoRA-TIES retains $12/32$ \texttt{Py-32} vs.\ $8/32$ for our 4-bit cartridges, though incurring $43\times$ higher extra Voice KL over the empty 4-bit core ($+0.0778$ vs.\ $+0.0018$ nats).
+\end{enumerate}
+
+\subsection{Stage 6: Real-World \texttt{274bot} L2 Strategist on Real Rust \texttt{mlua} Sandbox}
+To test a complex real-world coding domain beyond short synthetic DSLs, we constructed and verified a stratified 8-domain corpus of \textbf{160 complete, runnable \texttt{274bot} 0.9.0 Luau API v2 scripts} ($128$ train / $32$ strictly held-out test, $10{,}265$ lines, $73/73$ live \texttt{api.*} member coverage in both splits, $160/160$ Tier 1--4 pass, $0$ hallucinations). Every held-out generation is graded deterministically by \texttt{274bot}'s real Rust 4-tier \texttt{mlua} sandbox verifier (\textbf{T1} closed-grammar \texttt{manifest}, \textbf{T2} sandbox compile, \textbf{T3} 12-tick synthetic execution + \texttt{onPaint}/\texttt{onStop}, \textbf{T4} static API audit + behavioral check; Table~\ref{tab:stage6}, Figure~\ref{fig:stage6}).
+
+\begin{table}[t]
+\centering
+\caption{Stage 6 + Audit 11A real-world \texttt{274bot} L2 Strategist ($32$ strictly unseen tasks graded by \texttt{274bot}'s real Rust 4-tier \texttt{mlua} verifier on the $4.67\text{B}$ carved \texttt{OLMoE} core, audited on strictly unseen \texttt{VKL-40} and \texttt{Py-32}).}
+\label{tab:stage6}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+Arm ($4.67\text{B}$ Core) & NLL $\downarrow$ & T1 / T2 & \textbf{T3 Exec} $\uparrow$ & T4 $\uparrow$ & API Rec $\uparrow$ / Hal $\downarrow$ & \textbf{\texttt{VKL-40} (Argmax)} $\downarrow$ & \texttt{Py-32} $\uparrow$ \\
+\midrule
+\texttt{base\_carved\_35} (zero-shot) & $1.914$ & $0$ / $0$ & $0/32$ & $0$ & $4.9\%$ / $9$ & $0.0000$ ($100\%$) & $10/32$ \\
+\textbf{\texttt{vacant\_monolithic} (OURS, BF16)} & \textbf{0.664} & $27$ / $18$ & \textbf{5/32} & $0$ & $52.6\%$ / $15$ & \textbf{0.00133 (99.2\%)} & $10/32$ \\
+\texttt{lora\_monolithic\_matched\_lr} & $6.516$ & $0$ / $0$ & $0/32$ & $0$ & $0.0\%$ / $0$ & $4.942$ (\texttt{old8}) & --- \\
+\texttt{lora\_monolithic\_tuned} ($10^{-4}$) & $0.673$ & $32$ / $27$ & $2/32$ & $0$ & $62.1\%$ / $14$ & $0.14112$ ($80.6\%$, $106\times$) & \textbf{11/32} \\
+\midrule
+\texttt{vacant\_modular\_k8\_blind} & $3.150$ & $0$ / $0$ & $0/32$ & $0$ & $6.2\%$ / $14$ & $0.0111$ (\texttt{old8}) & --- \\
+\texttt{vacant\_modular\_k8\_linked} (1v7) & $1.294$ & $0$ / $0$ & $0/32$ & $0$ & $3.4\%$ / $2$ & $0.0010$ (\texttt{old8}) & --- \\
+\textbf{\texttt{vacant\_modular\_k8\_coop} ($1/\sqrt{K}{+}\beta$)} & $1.425$ & \textbf{23} / $1$ & $0/32$ & $0$ & \textbf{55.2\%} / $24$ & \textbf{0.00160 (99.1\%)} & $10/32$ \\
+\texttt{lora\_modular\_k8\_sqrt} / \texttt{ties} & $3.01$ / $4.09$ & $0$ / $0$ & $0/32$ & $0$ & $0.0\%$ / $0$ & $0.148$ (\texttt{old8}) & --- \\
+\midrule
+\textbf{\texttt{vacant\_monolithic\_4bit} (${\sim}2.4\text{ GB}$)} & \textbf{0.688} & $28$ / $22$ & \textbf{7/32} & \textbf{1} & \textbf{62.2\%} / \textbf{14} & \textbf{0.16480 ($+$0.0003)} & \textbf{9/32} \\
+\texttt{lora\_monolithic\_tuned\_4bit} & $0.714$ & $31$ / $28$ & $2/32$ & $0$ & $59.9\%$ / $20$ & $0.23214$ ($+0.0676$, $225\times$) & $8/32$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/fig4_stage6_274bot_l2.png}
+\caption{Stage 6 real-world \texttt{274bot} L2 Strategist ($160$ real-VM-verified scripts): (A) Rust 4-tier verifier ladder; (B) NLL vs.\ Voice KL Pareto; (C) shared-prefix cooperative vs.\ repulsive $K=8$ ablation; (D) ${\sim}2.4\text{ GB}$ 4-bit survival ($3.5\times$ LoRA T3 execution).}
+\label{fig:stage6}
+\end{figure}
+
+In BF16, \texttt{vacant\_monolithic} beats fair-tuned $r=48$ Backbone LoRA on NLL ($0.664$ vs.\ $0.673$), real-VM zero-error execution ($\mathbf{5/32}$ vs.\ $2/32$, $2.5\times$), compile time ($365\text{ s}$ vs.\ $551\text{ s}$), and strictly unseen \texttt{VKL-40} ($\mathbf{0.00133}$ nats, $99.2\%$ argmax vs.\ $0.14112$, $80.6\%$ = $\mathbf{106\times}$ cleaner!) with $0$ core weights mutated. After post-merge 4-bit MLX quantization (${\sim}2.4\text{ GB}$), \texttt{vacant\_monolithic\_4bit} hits $\mathbf{7/32}$ T3 execution ($\mathbf{3.5\times}$ 4-bit LoRA), the only full T4 pass (\texttt{d2\_test\_01}), $62.2\%$ API recall, $43\%$ fewer hallucinated scripts ($14$ vs.\ $20$), higher \texttt{Py-32} ($9/32$ vs.\ $8/32$), and only $+0.0003$ extra \texttt{VKL-40} drift over the empty 4-bit core ($\mathbf{225\times}$ less extra drift than 4-bit LoRA $+0.0676$!). Splitting one shared-prefix API into $K=8$ sub-cartridges reveals the \textbf{Shared-Prefix Subspace Separability Law}: $1$-vs-$7$ repulsive \texttt{ld.nn} cancels identical \texttt{manifest} headers ($0/32$ T1), whereas cooperative $1/\sqrt{K}+\beta=3.0$ recovers $23/32$ T1 manifests, $55.2\%$ API recall, and $0.00160$ \texttt{VKL-40} while both LoRA merges collapse ($0/32$).
+
+\FloatBarrier
+\section{Frontier-Scale MoEs: $35\text{B}$ Qwen4 and $26\text{B}$ Looped Inkling-2-Mini (Stages 7--8 \& Audit 11B)}
+\label{sec:stage7}
+
+\subsection{Stage 7: Three Laws of Fine-Grained $35\text{B}$ MoEs (\texttt{Qwen4-35B-A3B})}
+Scaling the verified 160-script \texttt{274bot} L2 corpus onto native 8-bit MLX \texttt{Qwen4-35B-A3B} ($40\text{L}\times 256\text{E}$, $d_{\text{ff}}=512$, modifying strictly late layers \texttt{L32--L39} with $0\%$ DeltaNet, attention, or \texttt{L0--31} mutated) reveals three scaling laws unique to fine-grained MoEs (Table~\ref{tab:stage7}, Figure~\ref{fig:stage7}):
+\begin{enumerate}
+  \item \textbf{Surgical $6.25\%$ Micro-Carving:} Carving just $32$ slots/expert ($6.25\%$, $65{,}536$ slots in $75.7\text{ s}$, $0$ SGD) instead of $25\%$ drops layer reconstruction error $3\times$ ($0.98\% \to 0.33\%$), retains $31/32$ \texttt{Py-32} (vs.\ $32/32$ base), and cuts strictly unseen \texttt{VKL-40} $\mathbf{4.1\times}$ ($0.11021 \to \mathbf{0.02685}$ nats, $95.5\%$ argmax; $41\times$ on calibration \texttt{old8}: $0.1113 \to 0.00271$, demonstrating why unseen-40 auditing is essential to separate calibration fit from true voice preservation).
+  \item \textbf{Wide $128{\times}4$ Routing Coverage \& Zero-Retraining $\beta$-Gauge Dial:} Allocating $16.78\text{M}$ parameters ($0.048\%$ of $35\text{B}$) across $128$ top-routed experts $\times 4$ slots/layer instead of $32 \times 16$ raises router token coverage from $63.8\% \to \mathbf{94.7\%}$, doubling Rust \texttt{mlua} T2 compilation ($8/32 \to \mathbf{16/32}$) and lifting API recall ($50.1\% \to \mathbf{67.0\%}$) at $\beta=1.25$ (\texttt{VKL-40} $= \mathbf{0.05483}$, $93.4\%$ argmax, $31/32$ \texttt{Py-32}). Dialing $\beta=1.0 \to 1.25 \to 1.5 \to 2.0$ without retraining sweeps \texttt{VKL-40} smoothly from $0.12124 \to 0.05483 \to 0.03349 \to \mathbf{0.02621}$ ($95.3\%$ argmax)---at $\beta=2.0$, adding literally $\mathbf{0.000}$ incremental Voice KL above the $0.02685$ empty $6.25\%$ carved core while achieving $32/32$ \texttt{Py-32}, $13/32$ hallucinations, and $18/32$ T1 / $11/32$ T2 / $2/32$ T3 execution.
+  \item \textbf{Honest Comparison Against Fair Uncarved 5-Epoch Shared-Expert LoRA+KL:} Audit~11B also evaluates a 100\% fair matched-budget ($15.73\text{M}$, $r=256, \alpha=256$) Shared-Expert LoRA trained for 5 epochs directly on \emph{uncarved} \texttt{base\_qwen4\_8bit} ($0.0000$ VKL floor) with explicit Core-anchor KL regularization ($\lambda_{\text{KL}}=0.5$). Because the shared expert fires unconditionally on $100\%$ of tokens (vs.\ $94.7\%$ routed coverage), fair 5-epoch LoRA+KL achieves stronger single-skill execution ($26/32$ T1, $18/32$ T2, $4/32$ T3, $69.2\%$ API, $32/32$ \texttt{Py-32})---yet \emph{still} suffers $\mathbf{0.24398}$ nats \texttt{VKL-40} ($84.8\%$ argmax), $\mathbf{4.45\times}$ worse than \texttt{wide128x4} ($\beta=1.25$) and $\mathbf{9.31\times}$ worse than \texttt{wide128x4} ($\beta=2.0$), with more hallucinated scripts ($17$ vs.\ $13\text{--}16$), while mutating $100\%$ of shared-expert weights (forfeiting bit-exact hot-swap and disjoint $K$-cartridge composition). Re-evaluating the earlier 3-epoch Shared-Expert LoRA on uncarved base yields $0.44005$ \texttt{VKL-40} ($78.3\%$), confirming that $97.6\%$ of its voice drift came from LoRA rather than carving.
+  \item \textbf{Coherent-Ensemble $1/K$ Scaling:} When $K=8$ sub-cartridges share an identical grammar prefix and co-fire constructively, $1/\sqrt{8}$ scaling overshoots ($0/32$ T2); rescaling down-projections cleanly to $1/8$ with $0\text{ s}$ retraining jumps T1 $1 \to 17/32$, T2 $0 \to \mathbf{12/32}$, and API $28.5\% \to \mathbf{58.2\%}$---completing the \textbf{Three-Regime Superposition Law}: distinct/adversarial domains $\to$ repulsive \texttt{ld.nn}; semi-overlapping domains $\to$ $1/\sqrt{K}+\beta$; coherent co-firing sub-domains $\to$ $1/K$.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{Stage 7 + Audit 11B real-metal $35\text{B}$ \texttt{Qwen4-35B-A3B} (\texttt{L32--L39} only, $0\%$ DeltaNet/\texttt{L0--31} mutated), including dedicated \texttt{carved\_6pct}, full 32-script $\beta=2.0$ evaluation, strictly unseen \texttt{VKL-40} \& \texttt{Py-32}, and a fair uncarved 5-epoch Shared-Expert LoRA + Core-anchor KL baseline.}
+\label{tab:stage7}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+Arm ($35\text{B}$ \texttt{Qwen4} 8-bit MLX) & NLL $\downarrow$ & T1 / \textbf{T2} $\uparrow$ & T3 $\uparrow$ & \textbf{API} / Hal & \textbf{\texttt{VKL-40} (Argmax)} $\downarrow$ & \texttt{Py-32} $\uparrow$ \\
+\midrule
+\texttt{base\_qwen4\_8bit} (zero-shot) & $0.910$ & $0$ / $0$ & $0/32$ & $26.9\%$ / $26$ & $0.0000$ ($100.0\%$) & $32/32$ \\
+\texttt{carved\_L32\_39\_25pct} ($25\%$ cut) & $0.940$ & $0$ / $0$ & $0/32$ & $32.9\%$ / $25$ & $0.11021$ ($91.4\%$) & --- \\
+\texttt{carved\_L32\_39\_6pct} ($6.25\%$ cut) & $0.922$ & $0$ / $0$ & $0/32$ & $29.2\%$ / $25$ & \textbf{0.02685 (95.5\%)} & $31/32$ \\
+\texttt{vacant\_monolithic} ($32{\times}16$, $63.8\%$) & $0.495$ & $19$ / $8$ & $2/32$ & $50.1\%$ / \textbf{12} & $0.1115$ (\texttt{old8}) & --- \\
+\texttt{lora\_shared\_3ep} (uncarved, $15.73\text{M}$) & \textbf{0.491} & $25$ / $13$ & $3/32$ & $65.7\%$ / $14$ & $0.44005$ ($78.3\%$) & --- \\
+\texttt{lora\_shared\_fair\_5ep+KL} (uncarved, fair) & $0.517$ & \textbf{26} / \textbf{18} & \textbf{4/32} & \textbf{69.2\%} / $17$ & $0.24398$ ($84.8\%$, $4.5\text{--}9.3\times\uparrow$) & \textbf{32/32} \\
+\texttt{vacant\_k8\_coh1\_8} ($1/8$, $0\text{ s}$ retrain) & $0.613$ & $17$ / $12$ & $1/32$ & $58.2\%$ / $25$ & $0.1118$ (\texttt{old8}) & --- \\
+\textbf{\texttt{vacant\_wide128x4} ($94.7\%$, $\beta=1.25$)} & $0.596$ & $23$ / $16$ & $2/32$ & $67.0\%$ / $16$ & \textbf{0.05483 (93.4\%)} & $31/32$ \\
+\textbf{\texttt{vacant\_wide128x4} ($94.7\%$, $\beta=2.0$)} & $0.614$ & $18$ / $11$ & $2/32$ & $52.2\%$ / \textbf{13} & \textbf{0.02621 (95.3\%, $+$0.000)} & \textbf{32/32} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/fig4b_stage7_qwen4_35b.png}
+\caption{Stage 7 real-metal $35\text{B}$ \texttt{Qwen4-35B-A3B} scaling (original \texttt{old8} Voice KL sweep; see Table~\ref{tab:stage7} for Audit~11B strictly unseen \texttt{VKL-40}, \texttt{Py-32}, and fair uncarved 5-epoch LoRA+KL): (A) $6.25\%$ micro-carving; (B) wide $128{\times}4$ routing coverage; (C) zero-retraining $\beta$-Gauge Pareto dial; (D) zero-retraining coherent $1/8$ scaling rescue.}
+\label{fig:stage7}
+\end{figure}
+
+\subsection{Stage 8-Inkling: Generalizing to a $26\text{B}$ $3{\times}$-Looped-Core Hybrid MoE (\texttt{Inkling-2-Mini})}
+To test architectural generality beyond standard sequential MoEs, we apply the exact same $6.25\%$ exit-layer micro-carving + wide slot compilation pipeline to \texttt{Inkling-2-Mini} ($26\text{B}$ parameters, MTPLX-Optimized-Quality quantization), a \textbf{3-pass looped-core hybrid MoE} whose central recurrent block \texttt{L6--L17} executes $3\times$ per token (visits $6\text{--}41$). Leaving the entire looped core \texttt{L6--L17} $\times 3$ and early layers \texttt{L0--L5} \textbf{100\% frozen} ($0$ looped-core parameters mutated), we carve $6.25\%$ strictly inside the 6 post-loop exit layers \texttt{L18--L23} ($55{,}296$ vacant slots in $96.2\text{ s}$, $0$ SGD, mean relative reconstruction error $\mathbf{0.00061}$, \texttt{VKL-40} $= \mathbf{0.03733}$, $94.5\%$ argmax).
+
+Compiling a single wide cartridge (\texttt{vacant\_L18\_23\_wide64x8\_ep3}, $64$ experts $\times 8$ slots/layer $= 14.16\text{M}$ params, $91.8\%$ routing coverage, $635\text{ s}$ compile, $\beta=1.25$) transforms zero-shot \texttt{Inkling-2-Mini} on the exact 32-script \texttt{274bot} Rust \texttt{mlua} benchmark (Table~\ref{tab:inkling}): held-out Luau NLL drops $0.7722 \to \mathbf{0.4556}$, T1 valid manifests leap $0 \to \mathbf{29/32}$ ($90.6\%$), T2 compiles leap $0 \to \mathbf{12/32}$, T3 real-VM executions leap $0 \to \mathbf{3/32}$, T4 static API cleanliness jumps $9 \to \mathbf{24/32}$, hallucinated scripts drop more than $2\times$ ($14 \to \mathbf{6/32}$), live API member coverage climbs $44 \to \mathbf{54/73}$, and \texttt{Py-32} holds exact base parity ($\mathbf{19/32} \to \mathbf{19/32}$, zero degradation!). Sweeping $\beta \in \{1.0, 1.25, 1.5, 2.0\}$ with $0\text{ s}$ retraining smoothly dials strictly unseen \texttt{VKL-40} from $0.14633 \to 0.11546 \to 0.09628 \to \mathbf{0.08792}$ ($92.7\%$ argmax). Notably, splitting across $K=8$ coherent $1/8$ sub-cartridges on \texttt{Inkling} reaches lower T1/T2 ($5/32$, $3/32$) than on $35\text{B}$ \texttt{Qwen4}, showing that smaller exit-layer capacity ($6\text{L}$ vs.\ $8\text{L}$) favors unified wide allocation over 8-way sub-sharding.
+
+\begin{table}[t]
+\centering
+\caption{Stage 8-Inkling + Audit 11B on $26\text{B}$ 3-pass looped-core \texttt{Inkling-2-Mini} (\texttt{L18--L23} exit layers only; looped core \texttt{L6--L17}$\times 3$ is $100\%$ frozen, $0$ params mutated), audited on strictly unseen \texttt{VKL-40} and \texttt{Py-32}.}
+\label{tab:inkling}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+Arm ($26\text{B}$ Looped-Core \texttt{Inkling}) & Luau NLL $\downarrow$ & T1 / T2 / \textbf{T3} $\uparrow$ & T4 Static $\uparrow$ & API Cov / Rec & Hal $\downarrow$ & \textbf{\texttt{VKL-40} (Argmax)} $\downarrow$ & \texttt{Py-32} $\uparrow$ \\
+\midrule
+\texttt{base\_inkling\_mtplx} (zero-shot) & $0.7722$ & $0$ / $0$ / $0$ & $9/32$ & $44/73$ ($22.2\%$) & $14$ & $0.0000$ ($100.0\%$) & $19/32$ \\
+\texttt{carved\_L18\_23\_6pct} ($0.06\%$ err) & $0.7706$ & --- & --- & --- & --- & \textbf{0.03733 (94.5\%)} & --- \\
+\texttt{vacant\_L18\_23\_modular\_k8\_coh1\_8} & $0.5021$ & $5$ / $3$ / $0$ & $5/32$ & $33/73$ ($17.8\%$) & $7$ & $0.0781$ (\texttt{old8}) & --- \\
+\textbf{\texttt{vacant\_L18\_23\_wide64x8} ($\beta=1.25$)} & \textbf{0.4556} & \textbf{29} / \textbf{12} / \textbf{3} & \textbf{24/32} & \textbf{54/73 (45.6\%)} & \textbf{6} & $0.11546$ ($90.8\%$) & \textbf{19/32} \\
+\texttt{vacant\_L18\_23\_wide64x8} ($\beta=2.0$, dial) & $0.5923^*$ & --- & --- & --- & --- & \textbf{0.08792 (92.7\%)} & --- \\
+\bottomrule
+\multicolumn{8}{l}{\tiny $^*$16-script sweep NLL at $\beta=2.0$ from Stage~8 sweep; $\beta \in \{1.0, 1.25, 1.5, 2.0\}$ dials unseen \texttt{VKL-40} $0.146 \to 0.115 \to 0.096 \to 0.088$ ($0\text{ s}$ retrain).}
+\end{tabular}}
+\end{table}
+
+\FloatBarrier
+\section{Out-of-Core Streaming and 1-Pass Causal Localization to ${\sim}550\text{B}$ (Stage 9 \& Audit 11C)}
+\label{sec:stage9}
+To close the front end of Eq.~\eqref{eq:pipeline} (\emph{where} should a compiler carve or edit on a checkpoint far larger than host RAM?), we fuse Substrate-style layer-major streaming and observable routing \citep{cooper2026substrate} with 1-pass reverse causal pullback (an out-of-core MoE instantiation of Attribution Patching; \citealp{nanda2023atp,syed2024eap,kramar2024atpstar}). For any scalar logit contrast $F = \ell_{\text{target}} - \ell_{\text{contrast}}$, a single backward pass computes exact first-order counterfactual suppression estimates simultaneously for every routed expert and every individual neuron inside that expert:
+\begin{equation}
+  \hat{D}(\ell, e) = \bigl\langle c_{\ell,e},\, \partial F / \partial \delta_\ell \bigr\rangle
+  = \sum_{j=1}^{d_{\text{ff}}} \underbrace{\bigl(w_{\ell,e}\,h_{\ell,e,j}\bigr)\,\bigl\langle W_{\text{down},\ell,e,:,j},\, \partial F / \partial \delta_\ell \bigr\rangle}_{\hat{D}_{\text{neuron}}(\ell, e, j)},
+\end{equation}
+where $c_{\ell,e}$ is expert $e$'s routed residual contribution at layer $\ell$.
+
+We benchmark $\hat{D}$ against exact counterfactual expert suppression ($D_{\text{exact}}$, verified via an unperturbed identity control $\text{identity\_err}=0.00\text{e+}00$) across two frontier regimes (Table~\ref{tab:stage9}, Figure~\ref{fig:stage9}):
+\begin{itemize}
+  \item \textbf{$35\text{B}$ \texttt{Qwen4-35B-A3B} (Stage 9A):} Four fault lines (\texttt{274bot} Luau, \texttt{6EQUJ5} Wow!, $17{\times}23$, and $19{\times}23$; $10{,}240$ experts). Table~\ref{tab:stage9} reports \emph{both} late-layer (\texttt{L32--39}) and full-depth (\texttt{L2--39}) correlations. Because \texttt{Qwen4}'s recurrent \texttt{GatedDeltaNet} layers cut the backward VJP across state-space recurrence in our fast hook, full-depth pullback attenuates on early layers ($r=0.475\text{--}0.513$ on exhaustive 304-expert runs), whereas inside the late layers targeted by Stage~7 (\texttt{L32--39}), $\hat{D}$ achieves $r=0.595\text{--}\mathbf{0.984}$ ($\rho$ up to $\mathbf{0.979}$) in $0.10\text{--}0.51\text{ s}$ ($6.5\times\text{--}155\times$ faster than exact suppression replays) while routing-frequency baselines fail ($r=-0.22\text{ to }+0.14$).
+  \item \textbf{${\sim}550\text{B}$ \texttt{DeepSeek-V4.1-Flash-1214} (Stage 9B):} $510.3\text{ GB}$ on disk ($40\text{L}\times 384$ FP4 \texttt{ue8m0} experts $= 15{,}360$ experts, top-6 routing), streamed strictly read-only over SMB via a $64\text{ GB}$ \texttt{PackedTensorLRU} cache at $\mathbf{40.2\text{ GB}}$ peak RSS on a single 128 GB workstation. Reading only $5.4\%\text{--}5.9\%$ of the $510\text{ GB}$ checkpoint ($27.6\text{--}29.9\text{ GB}$ forward; $93.7\%$ cache hit rate $= 1.43\text{ GB}$ on follow-up prompts) and $0.0\text{ GB}$ additional disk reads during the backward pass, pure-attention \texttt{DeepSeek-V4.1} sustains non-vanishing gradient pullback all the way to \texttt{L0}: against stratified verified suppression subsets ($n=21$ France, $n=16$ \texttt{6EQUJ5}), $\hat{D}$ attains $r=\mathbf{0.912}$ ($100\%$ Top-5 recall down to \texttt{L18:E147}) and $r=\mathbf{0.900}, \rho=\mathbf{0.956}$ (vs.\ route frequency $r=-0.422$). Both forward and backward wall times are disclosed explicitly in Table~\ref{tab:stage9}: on 6-token France, backward completes in $19.8\text{ s}$ ($85\times$ vs.\ estimated 240 replays, $700.7\text{ s}$ cold SMB forward), whereas on 20-token \texttt{6EQUJ5}, full \texttt{L0--39} backward spills past the 64 GB cache onto local NVMe ($1{,}180.3\text{ s}$ full depth vs.\ $19.5\text{ s}$ for late \texttt{L30--39}).
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{Stage 9A/9B 1-pass reverse pullback ($\hat{D}$) vs.\ exact Substrate counterfactual suppression ($D_{\text{exact}}$) across $35\text{B}$ \texttt{Qwen4} (reporting both \texttt{L32--39} and all-layer \texttt{L2--39} correlations, including $17{\times}23$ and exact per-case speedups) and ${\sim}550\text{B}$ \texttt{DeepSeek-V4.1-Flash} (reporting both forward and backward wall times and verified subset size $n$).}
+\label{tab:stage9}
+\scriptsize
+\setlength{\tabcolsep}{3.2pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+Specimen \& Prompt & Verified $n$ & Disk / Fwd Wall & Bwd Wall (Speedup) & \textbf{$\hat{D}$ Late / All ($r$)} & $\hat{D}$ ($\rho$) & Top-5 / Sign-10 & Freq / Norm $r$ \\
+\midrule
+$35\text{B}$ \texttt{Qwen4} \texttt{274bot} Luau & $33$ (top) & Res. & $0.51\text{ s}$ ($8.9\times$) & \textbf{0.984} / \textbf{0.951} & \textbf{0.979} / $0.822$ & $80\%$ / $100\%$ & $-0.22$ / $0.81$ \\
+$35\text{B}$ \texttt{Qwen4} \texttt{6EQUJ5} Wow! & $304$ (full) & Res. & $0.25\text{ s}$ ($155\times$) & \textbf{0.861} / $0.475$ & $0.514$ / $0.241$ & $60\%$ / $100\%$ & $+0.14$ / $0.16$ \\
+$35\text{B}$ \texttt{Qwen4} $17{\times}23$ digit & $304$ (full) & Res. & $0.11\text{ s}$ ($112\times$) & $0.595$ / $0.513$ & $0.280$ / $0.118$ & $60\%$ / $70\%$ & $+0.09$ / $0.39$ \\
+$35\text{B}$ \texttt{Qwen4} $19{\times}23$ digit & $32$ (top) & Res. & $0.10\text{ s}$ ($6.5\times$) & \textbf{0.859} / \textbf{0.804} & \textbf{0.971} / $0.820$ & $80\%$ / $100\%$ & $-0.03$ / $0.61$ \\
+\midrule
+${\sim}550\text{B}$ \texttt{DS-V4.1} France & $21$ (strat.) & $27.6\text{ GB}$ ($5.4\%$) / $701\text{ s}$ & \textbf{19.8 s} ($85\times^*$, $0\text{ GB}$) & --- / \textbf{0.912} & \textbf{0.886} & \textbf{100\%} / \textbf{100\%} & $+0.47$ / $-0.15$ \\
+${\sim}550\text{B}$ \texttt{DS-V4.1} \texttt{6EQUJ5} & $16$ (strat.) & $29.9\text{ GB}$ ($5.9\%$) / $1765\text{ s}$ & $1180\text{ s}$ ($19.5\text{ s}$ \texttt{L30--39}) & --- / \textbf{0.900} & \textbf{0.956} & $60\%$ / \textbf{100\%} & $-0.42$ / $+0.50$ \\
+\bottomrule
+\multicolumn{8}{l}{\tiny $^*$Speedup for $550\text{B}$ France compares $19.8\text{ s}$ 1-pass backward against $1{,}674\text{ s}$ estimated 240 single-expert suppression replays (excluding one-time $701\text{ s}$ cold SMB forward).}
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/fig7_stage9_causal_localization.png}
+\caption{Stage 9 dual-scale localization ($35\text{B}$ \texttt{Qwen4} $\to$ ${\sim}550\text{B}$ \texttt{DeepSeek-V4.1}): (A) 1-pass $\hat{D}$ vs.\ exact $D_{\text{exact}}$; (B) failure of frequency/norm baselines; (C) revisiting-expert computation dominance ($79.7\%\text{--}84.5\%$) and $550\text{B}$ streaming stats; (D) within-expert neuron sparsity and initial FP32 zero-write 8-neuron overlay (see Section~6.1 for Audit~11C's true E8M0-clamped FP4 \texttt{ue8m0} edit on \texttt{L37:E35} and non-vacuous routed controls).}
+\label{fig:stage9}
+\end{figure}
+
+\subsection{True E8M0-Clamped FP4 \texttt{ue8m0} 8-Neuron Surgical Edit and Non-Vacuous Routed Controls (Audit 11C)}
+Across revisiting experts shared by prompt pairs, $c_B - c_A$ decomposition confirms that $79.7\%\text{--}84.5\%$ of shift comes from changed internal computation rather than router weight shift, and within \texttt{L36:E130} of $550\text{B}$ \texttt{DeepSeek-V4.1}, just $5.7\%$ of FP4 neurons ($131/2{,}304$) carry $50\%$ of causal attribution mass ($0$ exact-zero \texttt{w2} neurons).
+
+An initial proof-of-concept FP32 overlay on \texttt{L36:E130} ($8$ neurons $= 0.000007\%$ of $550\text{B}$) shifted \texttt{U-vs-6} $+4.75$ logits with $0.000000$ KL on a \texttt{Japan} control prompt---but that control did not route through \texttt{L36:E130} (making zero KL vacuous) and did not re-quantize the edit back into native FP4 \texttt{ue8m0}. Audit~11C closes both gaps directly on the real $550\text{B}$ \texttt{DeepSeek-V4.1} FP4 \texttt{ue8m0} tensor at its top-ranked \texttt{6EQUJ5} expert \texttt{L37:E35} ($\hat{D} = -4.0256$):
+\begin{itemize}
+  \item \textbf{True Stage-3 E8M0-Ceiling-Clamped FP4 \texttt{ue8m0} Edit:} Applying our Stage~3 clamp $|w_{r,j}| \le 6.0\,s_{\text{existing}}$ and re-quantizing directly into native E2M1 FP4 nibbles without touching any shared E8M0 block scale yields \textbf{$0$ shared E8M0 scales mutated} and \textbf{$0$ frozen neighbor weights corrupted} ($\max\text{err}=0.0$) across the entire tensor. Editing just \textbf{8 neurons} ($40{,}960$ params $= 0.000007\%$ of $550\text{B}$; $968$ elements clamped) lifts the \texttt{U-vs-6} margin from $+8.836 \to \mathbf{+18.804}$ ($\Delta = \mathbf{+9.967}$ logits) and \textbf{flips the Top-1 greedy token from \texttt{'J'} $\to$ \texttt{'U'}} (32-neuron clamped FP4: $+33.932$, $\Delta=+25.096$, $3{,}568$ clamped, still $0$ corrupted neighbors).
+  \item \textbf{Non-Vacuous Routed Controls:} Scanning 12 diverse control prompts for genuine routing through \texttt{L37:E35} finds \textbf{3 genuinely routed controls} (all 3 preserving Top-1; mean routed $\text{KL} = \mathbf{0.000784}$ nats at 8-neuron FP4 and $0.001727$ nats at 32-neuron FP4): prefix-routed \texttt{alphanumeric\_code} and \texttt{nato\_u} both exhibit $\text{KL}=0.000000$, while final-token-routed \texttt{radio\_freq} (routing through \texttt{L37:E35} on the exact last prediction token \texttt{'7'}) suffers only $\mathbf{0.002352}$ nats KL at 8-neuron clamped FP4 ($0.005180$ at 32-neuron FP4---tighter than unclamped FP32's $0.003837$ nats!), with all 9 unrouted controls remaining exact $0.000000$ KL.
+\end{itemize}
+
+\FloatBarrier
+\section{Limitations and Conclusion}
+\textbf{Honest limitations.} First, while \texttt{vacant\_linked\_svd32} dominates at $K=8$ and adversarial siblings, unlinked blind slots perform slightly better on $K=2$ completely unrelated domains, fair-tuned 4-bit LoRA-TIES retains higher \texttt{Py-32} ($12/32$ vs.\ $8/32$) at the cost of $43\times$ higher extra Voice KL, and on single-skill $35\text{B}$ \texttt{Qwen4}, fair uncarved 5-epoch Shared-Expert LoRA+KL edges ahead on raw single-task \texttt{mlua} execution ($18/32$ vs.\ $16/32$ T2; $4/32$ vs.\ $2/32$ T3) via $100\%$ unconditional shared-expert coverage while incurring $4.5\times\text{--}9.3\times$ higher unseen Voice KL and forfeiting disjoint hot-swap composability. Second, pure 128-script SFT on $35\text{B}$ \texttt{Qwen4} and $26\text{B}$ \texttt{Inkling-2-Mini} still caps real Rust \texttt{mlua} Tier-3/4 execution across all arms (including LoRA), motivating verifier-guided RL compiled strictly inside frozen-core wide vacant slots as immediate next work. Third, on $35\text{B}$ \texttt{Qwen4}, cutting the VJP across \texttt{GatedDeltaNet} restricts high-precision 1-pass pullback to late layers (\texttt{L32--39}); differentiating cleanly through the linear DeltaNet scan would extend full-depth localization to hybrid state-space MoEs. Fourth, on $550\text{B}$ \texttt{DeepSeek-V4.1}, long-prompt full-depth backward passes spill past a 64 GB RAM cache onto NVMe, and our 1-pass verification checks stratified subsets ($n=16\text{--}21$) rather than all $15{,}360$ experts.
+
+\textbf{Conclusion.} Across four real pretrained MoE architectures spanning $7\text{B}$, $26\text{B}$ (looped core), $35\text{B}$ (hybrid DeltaNet), and ${\sim}550\text{B}$ (FP4 \texttt{ue8m0}), treating adaptation as \textbf{Localize $\to$ Carve $\to$ Compile $\to$ Link (\texttt{ld.nn})} replaces destructive shared-backbone fine-tuning with a fast, stock-runtime, bit-exact reversible, 4-bit-surviving compiler workflow. All code, logs, audit harnesses, and unit tests are openly reproducible in \texttt{ml-research}.
+
+\section*{Acknowledgments}
+The author warmly thanks his wife, Cecelia, for endless patience and support throughout late-night debugging and homelab compute marathons, and their three cats---Buster, Frank, and George---for vigilant keyboard supervision and moral support. The author also thanks the open empirical ML research community (\texttt{shonuudle}, \texttt{cirnosad}, and \texttt{HarleyCoops}) whose open technical notes sparked key components of this toolchain, and acknowledges Gemini Neon and Gemini Carbon for engineering collaboration and adversarial pre-submission review.
+
+\FloatBarrier
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}

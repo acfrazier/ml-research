@@ -1,28 +1,29 @@
-"""Stage 10B (Door 2): Real 274bot 600ms Tick-World Self-Repairing JEPA + Latent MPC Planner.
+"""Stage 10B (Door 2): Structured Open-Top 600ms Tick-World Self-Repairing Cartridge World Model.
 
-Applies the exact Stage 10A `PDE-Cartridge-JEPA` architecture directly to `274bot`'s real
-`ObsV3CombatSim` (288-float `ObsV3` + 28 `inv_tokens` + 225 `walk_grid` across 4 real boss
-encounters: `normal_melee_boss`, `prayer_drain_boss`, `unprot_burst_boss`, and strictly 2-tick
-delayed `telegraphed_sniper_boss` — PLUS an optional Stochastic RNG Boss Damage mode!).
+Applies the Stage 10A frozen-core `SwiGLU` `beta`-Gauge transition-cartridge world-model
+architecture directly to `274bot`'s `ObsV3CombatSim` (288-float `ObsV3` + 225 `walk_grid`
+across 4 boss encounters + a heavy-tailed Stochastic RNG Boss Crit stress test).
 
-Key Scientific Properties:
+Key Properties (Explicitly Structured-State, Not Black-Box Discovery):
   1. ZERO RL Policy Weights (`0` PPO, `0` actor-critic!):
-     Decisions are made 100% by pure multi-step latent-space imagination (`H = 4` ticks ahead)
+     Decisions are made 100% by pure multi-step latent-space imagination (`H = 3` ticks ahead)
      minimizing an open-top combat survival + boss-kill energy `E(s_t)`!
-  2. Active Counterfactual ObsV3 Screening -> Non-Collapsing Open-Top 16D Combat Latent:
-     Drops all 225 spurious `walk_grid` features automatically and reads exact open-top physical
-     state + 2-tick rising-edge telegraph memory (`cue_lag1`, `cue_lag2`) + 3-tick swing cadence.
-  3. Frozen Base World Model (Encounter 0 ONLY) + Online Surprise-Triggered `SwiGLU` `beta`-Gauge
-     Transition Cartridges (`C1_ppot_drain`, `C2_eat_burst`, `C3_sniper_lag2`):
-     When the planner enters unseen Encounters 1, 2, 3, rollout surprise `||s_{t+1} - s_hat||`
-     spikes on the exact ticks where unseen mechanics fire. Harvesting high-surprise transitions
-     compiles 3 disjoint `SwiGLU` `beta`-Gauge transition cartridges (`0` base weights mutated!),
-     linked in closed form via `ld.nn` (`beta = 3.0`), turning a blind base world model into a
-     near-100% 4-boss tactical planner with zero forgetting of Encounter 0 and `0.00e+00` unmount!
+  2. Structured Open-Top 16D Domain State + Explicit Combat Trigger Basis (`_build_rs_trigger_u`):
+     Reads physical `ObsV3` telemetry (dropping all 225 spurious `walk_grid` features), tracks
+     exact 2-tick rising-edge telegraph memory (`cue_lag1`, `cue_lag2`) and 3-tick swing phase,
+     and exposes the identical 35-D trigger basis to BOTH our modular cartridges AND monolithic
+     world-model baselines (unlike Stage 2D black-box RSI, which discovers sensors from scratch).
+  3. Frozen Base World Model (Encounter 0 ONLY) + Unsupervised Surprise-Harvested `SwiGLU`
+     `beta`-Gauge Transition Cartridges (`c1_ppot`, `c2_fast_drain`, `c3_eat`, `c4_sniper_lag2`):
+     High-surprise transitions (`||s_{t+1} - s_hat||_2 > tau`) are harvested online without
+     simulator oracle event masks and partitioned purely by observable latent outcome residuals
+     (`delta_pray`, `delta_hp`), compiling 4 disjoint cartridges (`0` base weights mutated!),
+     linked via `ld.nn` (`beta = 3.0`), with `0.00e+00` bit-exact unmount.
   4. Stochastic RNG Boss Stress Test (Boundary-Value Multi-Mode Branching `z in {mean, worst}`):
-     When boss swings roll stochastic RNG damage (`0` miss up to `1.15 * max_hit` spike), a
-     single-mean JEPA underestimates lethal spikes and dies, whereas our 2-branch Boundary-Value
-     JEPA (`E_risk = 0.35 * E(s_mean) + 0.65 * E(s_worst)`) anticipates lethal RNG bursts!
+     Under heavy-tailed boss crits (`55%` miss, `20%` `0.5x` graze, `25%` `1.55x-1.95x` crit),
+     post-link full-model residual variance gating (`std > 0.05`) activates upper-tail downside
+     dispersion strictly on stochastic `c5_rng_unprot`, letting 2-branch Boundary-Value planning
+     (`E_risk = 0.30 * E(s_mean) + 0.70 * E(s_worst)`) anticipate lethal RNG bursts!
 """
 
 from __future__ import annotations
