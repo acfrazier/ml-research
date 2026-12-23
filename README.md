@@ -1,13 +1,17 @@
 # ml-research
 
+[![Paper I DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25583619.svg)](https://doi.org/10.5281/zenodo.25583619)
+[![Paper II DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25583760.svg)](https://doi.org/10.5281/zenodo.25583760)
+[![ORCID](https://img.shields.io/badge/ORCID-0009--0008--0719--6778-A6CE39?logo=orcid&logoColor=white)](https://orcid.org/0009-0008-0719-6778)
+
 An indie empirical lab built to test one core idea:
 
 > **Fast causal localization** (figuring out *which* inputs trigger a bug, *which* neurons compute what, and *which* slots are vacant) turns neural network improvement into **surgical weight-space programming** — orders of magnitude faster, cleaner, and less destructive than blind global gradient fine-tuning or RL.
 
-If you just want the plain-English story of everything we built, proved, broke, and learned (plus a practical guide on when to use RAG/tools vs. LoRA vs. dead-slot grafting), start with **[docs/RESEARCH_SYNTHESIS.md](docs/RESEARCH_SYNTHESIS.md)**. For the two camera-ready, adversarially audited arXiv papers by **Austen Frazier**, see:
+If you just want the plain-English story of everything we built, proved, broke, and learned (plus a practical guide on when to use RAG/tools vs. LoRA vs. dead-slot grafting), start with **[docs/RESEARCH_SYNTHESIS.md](docs/RESEARCH_SYNTHESIS.md)**. For the two published, adversarially audited preprints by **Austen Frazier** ([ORCID](https://orcid.org/0009-0008-0719-6778)):
 
-- **Paper I (Pretrained MoEs, 7B → 550B):** *Localize, Carve, Compile, Link (`ld.nn`)* — **[paper/paper1_moe_compiler/main.tex](paper/paper1_moe_compiler/main.tex)** (Stages 3, 4B-2, 4C, 5, 6, 7 `35B Qwen4`, 8-Inkling `26B 3×-looped Inkling-2-Mini`, 9A–9B `~550B DeepSeek-V4.1`, and Pre-arXiv Audits 11A–11C).
-- **Paper II (Control, Analytical PDEs, & Cartridge JEPA World Models):** *Failure Is All You Need* — **[paper/paper2_control_jepa/main.tex](paper/paper2_control_jepa/main.tex)** (Stages 1–2, 4A, 8A–8B, and hardened unsupervised Stage 10A–10B).
+- **Paper I (Pretrained MoEs, 7B → 550B):** *Localize, Carve, Compile, Link (`ld.nn`): Out-of-Core Causal Localization, Zero-SGD Core Carving, and Non-Interfering Expert Cartridges for Pretrained `SwiGLU` MoEs (7B to 550B)* — **[DOI: 10.5281/zenodo.25583619](https://doi.org/10.5281/zenodo.25583619)** | LaTeX: [paper/paper1_moe_compiler/main.tex](paper/paper1_moe_compiler/main.tex)
+- **Paper II (Control, Analytical PDEs, & Cartridge JEPA World Models):** *Failure Is All You Need: Active Counterfactual Probing, Analytical $D_4$/$S^2$ Backbones, and Modular Frozen-Core Cartridges for Control and Hybrid World Models* — **[DOI: 10.5281/zenodo.25583760](https://doi.org/10.5281/zenodo.25583760)** | LaTeX: [paper/paper2_control_jepa/main.tex](paper/paper2_control_jepa/main.tex)
 
 *(The earlier single-paper unified draft remains archived in [paper/PREPRINT.md](paper/PREPRINT.md) and [paper/main.tex](paper/main.tex).)*
 
