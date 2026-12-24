@@ -33,6 +33,7 @@ MISTRAL_HARVESTED_TRAIN = Path("/Volumes/dev-scratch/mistral5-omp-lora/data/harv
 MISTRAL_WOLFIESCH_TRAIN = Path("/Volumes/dev-scratch/mistral5-omp-lora/data/wolfiesch/train.jsonl")
 MISTRAL_WOLFIESCH_VAL = Path("/Volumes/dev-scratch/mistral5-omp-lora/data/wolfiesch/validation.jsonl")
 INKLING_OMP_RUN2 = Path("/Volumes/dev-scratch/inkling-omp-lora/data/run2/train.jsonl")
+INKLING_OMP_FULL = Path("/Volumes/dev-scratch/inkling-omp-lora/data/full/train.jsonl")
 
 DEFAULT_TRAIN_PATHS = (
     MISTRAL_V3_WORKER_TRAIN,
@@ -41,6 +42,7 @@ DEFAULT_TRAIN_PATHS = (
     MISTRAL_V2_POLISH_TRAIN,
     MISTRAL_HARVESTED_TRAIN,
     INKLING_OMP_RUN2,
+    INKLING_OMP_FULL,
 )
 DEFAULT_VAL_PATHS = (
     MISTRAL_V3_WORKER_VAL,
@@ -299,4 +301,162 @@ def score_generated_tool_call(gen: bytes, target: bytes) -> dict:
         "arg_key_jaccard": round(jacc, 4),
         "pred_tool": g_name,
         "true_tool": t_name,
+    }
+
+
+# Stage 14: Strictly Out-of-Distribution (OOD) Generalized Coding Leaf Suite (`OOD-Leaf-16`).
+# Every repo, filename, symbol, and error message below NEVER appears in any omp training file!
+# Tests TRUE generalization: valid JSON schema, right tool choice, AND exact verbatim grounding
+# of unseen OOD filenames/symbols/commands copied from the user or prior tool output!
+OOD_LEAF_16_PROBES: list[dict] = [
+    {
+        "id": "ood01_read_py",
+        "prompt": "<|user|>\nPlease read `billing_service/tax_calc.py` to inspect how VAT rounding is implemented.\n<|assistant|>\n",
+        "expected_tools": ["read", "bash"],
+        "must_ground": ["billing_service/tax_calc.py"],
+    },
+    {
+        "id": "ood02_read_rs",
+        "prompt": "<|user|>\nInspect `src/raft/election.rs` lines 1 to 120 and check the heartbeat timeout.\n<|assistant|>\n",
+        "expected_tools": ["read", "bash"],
+        "must_ground": ["src/raft/election.rs"],
+    },
+    {
+        "id": "ood03_read_tsx",
+        "prompt": "<|user|>\nOpen `web/components/SparklineChart.tsx` so we can see why tooltips clip on mobile.\n<|assistant|>\n",
+        "expected_tools": ["read", "bash"],
+        "must_ground": ["web/components/SparklineChart.tsx"],
+    },
+    {
+        "id": "ood04_read_go",
+        "prompt": "<|user|>\nRead `pkg/scheduler/backoff.go` to check the jitter formula.\n<|assistant|>\n",
+        "expected_tools": ["read", "bash"],
+        "must_ground": ["pkg/scheduler/backoff.go"],
+    },
+    {
+        "id": "ood05_grep_sym_py",
+        "prompt": "<|user|>\nSearch the codebase for `rebalance_shard_ring` so we can find all callers.\n<|assistant|>\n",
+        "expected_tools": ["grep", "bash"],
+        "must_ground": ["rebalance_shard_ring"],
+    },
+    {
+        "id": "ood06_grep_sym_rs",
+        "prompt": "<|user|>\nFind where `WalSegmentHeader` is defined across `crates/storage`.\n<|assistant|>\n",
+        "expected_tools": ["grep", "bash"],
+        "must_ground": ["WalSegmentHeader"],
+    },
+    {
+        "id": "ood07_grep_sym_ts",
+        "prompt": "<|user|>\nGrep for `parseInvoiceDate` in `frontend/src`.\n<|assistant|>\n",
+        "expected_tools": ["grep", "bash"],
+        "must_ground": ["parseInvoiceDate"],
+    },
+    {
+        "id": "ood08_grep_err_c",
+        "prompt": "<|user|>\nSearch for `ERR_CHECKSUM_MISMATCH` in the C codec directory.\n<|assistant|>\n",
+        "expected_tools": ["grep", "bash"],
+        "must_ground": ["ERR_CHECKSUM_MISMATCH"],
+    },
+    {
+        "id": "ood09_bash_pytest",
+        "prompt": "<|user|>\nRun `pytest tests/test_lexer_unicode.py` and show me the failing test output.\n<|assistant|>\n",
+        "expected_tools": ["bash"],
+        "must_ground": ["test_lexer_unicode.py"],
+    },
+    {
+        "id": "ood10_bash_cargo",
+        "prompt": "<|user|>\nRun `cargo test -p kvstore_wal` to see if the compaction tests pass.\n<|assistant|>\n",
+        "expected_tools": ["bash"],
+        "must_ground": ["kvstore_wal"],
+    },
+    {
+        "id": "ood11_bash_git",
+        "prompt": "<|user|>\nCheck `git status` and `git diff --stat` in the current repo.\n<|assistant|>\n",
+        "expected_tools": ["bash"],
+        "must_ground": ["git"],
+    },
+    {
+        "id": "ood12_bash_npm",
+        "prompt": "<|user|>\nRun `npm test -- src/formatCurrency.test.ts` to reproduce the rounding bug.\n<|assistant|>\n",
+        "expected_tools": ["bash"],
+        "must_ground": ["formatCurrency.test.ts"],
+    },
+    {
+        "id": "ood13_multiturn_traceback",
+        "prompt": (
+            "<|user|>\nFix the failing unit test.\n"
+            "<|assistant|>\n<call name=\"bash\">{\"command\": \"pytest tests/test_ringbuf.py\"}</call>\n"
+            "<|tool|>\nFAILED tests/test_ringbuf.py::test_wraparound\n"
+            "File \"lib/ringbuf/cursor.py\", line 47, in advance\n"
+            "IndexError: buffer index out of range\n"
+            "<|assistant|>\n"
+        ),
+        "expected_tools": ["read", "edit", "bash"],
+        "must_ground": ["cursor.py"],
+    },
+    {
+        "id": "ood14_multiturn_rust_err",
+        "prompt": (
+            "<|user|>\nCompile the crate and inspect any error.\n"
+            "<|assistant|>\n<call name=\"bash\">{\"command\": \"cargo check\"}</call>\n"
+            "<|tool|>\nerror[E0382]: borrow of moved value: `frame`\n"
+            " --> src/codec/decoder.rs:88:14\n"
+            "<|assistant|>\n"
+        ),
+        "expected_tools": ["read", "edit", "bash"],
+        "must_ground": ["decoder.rs"],
+    },
+    {
+        "id": "ood15_multiturn_grep_to_read",
+        "prompt": (
+            "<|user|>\nFind where `compute_crc32c` is implemented and read it.\n"
+            "<|assistant|>\n<call name=\"grep\">{\"pattern\": \"compute_crc32c\"}</call>\n"
+            "<|tool|>\ncore/hash/crc32c_fast.py:19:def compute_crc32c(buf: bytes) -> int:\n"
+            "<|assistant|>\n"
+        ),
+        "expected_tools": ["read", "bash"],
+        "must_ground": ["crc32c_fast.py"],
+    },
+    {
+        "id": "ood16_find_files",
+        "prompt": "<|user|>\nList all `.sql` migration files under `db/migrations/`.\n<|assistant|>\n",
+        "expected_tools": ["find", "glob", "bash"],
+        "must_ground": ["db/migrations"],
+    },
+]
+
+
+def score_ood_leaf_probe(gen: bytes, probe: dict) -> dict:
+    """Score a generated tool call on an unseen OOD-Leaf-16 task (schema + tool + verbatim grounding)."""
+    g_txt = gen.decode("utf-8", errors="ignore").strip()
+    m_g = re.search(r'<call name="([^"]+)">(.*?)</call>', g_txt, flags=re.DOTALL)
+    if not m_g:
+        return {
+            "id": probe["id"],
+            "tag_valid": False,
+            "json_valid": False,
+            "tool_ok": False,
+            "grounded": False,
+            "pass_full": False,
+            "pred": g_txt[:180],
+        }
+    g_name = m_g.group(1)
+    args_raw = m_g.group(2)
+    json_ok = False
+    try:
+        parsed = json.loads(args_raw)
+        json_ok = isinstance(parsed, dict)
+    except Exception:
+        json_ok = False
+
+    tool_ok = g_name in probe["expected_tools"]
+    grounded = all(tok in args_raw for tok in probe["must_ground"])
+    return {
+        "id": probe["id"],
+        "tag_valid": True,
+        "json_valid": json_ok,
+        "tool_ok": tool_ok,
+        "grounded": grounded,
+        "pass_full": bool(json_ok and tool_ok and grounded),
+        "pred": g_txt[:180],
     }
