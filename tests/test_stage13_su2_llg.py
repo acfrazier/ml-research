@@ -120,3 +120,49 @@ def test_su2_llg_3tier_strict_causality_and_s2_manifold() -> None:
     assert np.isfinite(np.asarray(l8)).all()
     spec = svd_spectroscopy_report(model)
     assert len(spec) >= 5
+
+
+def test_hybrid_su2_w64_local_attention_normfree_and_causal() -> None:
+    """Stage 13C: Spherical W=64 sliding-window attention must remain zero-norm, S^2-unit, and strictly causal."""
+    mx.random.seed(19)
+    cfg = SU2LeafConfig(
+        name="test_hybrid_w64",
+        n_spinors=16,
+        d_mix=48,
+        glial_heads=4,
+        glial_dk=8,
+        glial_dv=12,
+        short_window=16,
+        chunk_size=16,
+        recurrence_k=4,
+        use_engram=True,
+        engram_buckets=256,
+        engram_dim=8,
+        use_copy_radar=True,
+        copy_window=64,
+        copy_min_lag=16,
+        local_attn_window=16,
+        local_attn_heads=4,
+        local_attn_dh=12,
+    )
+    model = SU2LLGLeafBrain(cfg)
+    from mlx.utils import tree_flatten
+
+    names = [k for k, _ in tree_flatten(model.parameters())]
+    assert not any("norm" in n.lower() for n in names), f"Hybrid model introduced norm param: {names}"
+
+    x1 = mx.random.randint(0, 256, (1, 48), dtype=mx.int32)
+    x2_np = np.asarray(x1).copy()
+    cut = 24
+    x2_np[:, cut:] = (x2_np[:, cut:] + 53) % 256
+    x2 = mx.array(x2_np)
+
+    l1, d1 = model.forward_with_diagnostics(x1, collect_ticks=True)
+    l2, _ = model.forward_with_diagnostics(x2, collect_ticks=False)
+    mx.eval(l1, l2, d1["s_final"])
+
+    norms = mx.sqrt(mx.sum(d1["s_final"] ** 2, axis=-1))
+    mx.eval(norms)
+    assert float(mx.max(mx.abs(norms - 1.0)).item()) < 1e-5
+    assert float(mx.max(mx.abs(l1[:, :cut, :] - l2[:, :cut, :])).item()) < 1e-5
+    assert float(mx.max(mx.abs(l1[:, cut:, :] - l2[:, cut:, :])).item()) > 1e-3

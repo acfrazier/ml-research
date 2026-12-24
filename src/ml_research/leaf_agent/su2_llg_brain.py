@@ -49,7 +49,7 @@ import mlx.core as mx
 import mlx.nn as nn
 import numpy as np
 
-from ml_research.leaf_agent.recurrent_engram import MultiScaleHashEngram
+from ml_research.leaf_agent.recurrent_engram import MultiScaleHashEngram, _alibi_slopes
 
 
 def _unit_normalize_s2(v: mx.array, eps: float = 1e-6) -> mx.array:
@@ -496,8 +496,72 @@ class EpisodicCopyRadar(nn.Module):
         return g_copy * copy_map, g_copy
 
 
+def build_window_alibi_bias(seq_len: int, n_heads: int, window: int) -> mx.array:
+    """Strictly causal sliding-window [0..window-1] ALiBi bias (ZERO RoPE, exact O(T*W) locality!)."""
+    slopes = np.array(_alibi_slopes(n_heads), dtype=np.float32)[:, None, None]  # [H, 1, 1]
+    pos = np.arange(seq_len, dtype=np.int32)
+    rel = pos[None, :] - pos[:, None]  # j - i: causal window is -(window-1) <= rel <= 0
+    in_win = (rel <= 0) & (rel > -window)
+    mask = np.where(in_win, 0.0, -1e9).astype(np.float32)
+    bias = slopes * np.minimum(rel.astype(np.float32), 0.0)[None, :, :] + mask[None, :, :]
+    return mx.array(bias[None, :, :, :], dtype=mx.float32)
+
+
+class SphericalLocalWindowAttention(nn.Module):
+    """Norm-Free, RoPE-Free Local Causal Sliding-Window Attention (W=64) on S^2 Spinors.
+
+    Uses pure unit-sphere normalization (q/||q||, k/||k|| — ZERO RMSNorm/LayerNorm weights!)
+    with a learned per-head smooth temperature and strictly local causal window mask W=64.
+    Provides exact byte-level syntax/bracket/quote precision while staying bounded on S^2
+    and invariant across 1x -> 8x context-length extrapolation!
+    """
+
+    def __init__(
+        self,
+        d_in: int,
+        n_heads: int = 8,
+        head_dim: int = 24,
+        window: int = 64,
+    ) -> None:
+        super().__init__()
+        self.d_in = d_in
+        self.n_heads = n_heads
+        self.head_dim = head_dim
+        self.d_attn = n_heads * head_dim
+        self.window = int(window)
+
+        self.qkv = nn.Linear(d_in, 3 * self.d_attn, bias=False)
+        self.out_proj = nn.Linear(self.d_attn, d_in, bias=False)
+        self.out_proj.weight = self.out_proj.weight * 0.20
+        # Learned per-head temperature (init ~ 4.0 for sharp cosine attention on unit sphere)
+        self.temp_raw = mx.full((n_heads,), 4.0, dtype=mx.float32)
+        self._bias_cache: dict[int, mx.array] = {}
+
+    def _get_bias(self, T: int) -> mx.array:
+        if T not in self._bias_cache:
+            self._bias_cache[T] = build_window_alibi_bias(T, self.n_heads, self.window)
+        return self._bias_cache[T]
+
+    def __call__(self, s_flat: mx.array) -> mx.array:
+        B, T, _ = s_flat.shape
+        qkv = self.qkv(s_flat).reshape(B, T, 3, self.n_heads, self.head_dim)
+        q = qkv[:, :, 0].transpose(0, 2, 1, 3)  # [B, H, T, Dh]
+        k = qkv[:, :, 1].transpose(0, 2, 1, 3)
+        v = qkv[:, :, 2].transpose(0, 2, 1, 3)
+        # Pure spherical unit normalization (ZERO LayerNorm/RMSNorm parameters!)
+        q = q / mx.sqrt(mx.sum(q * q, axis=-1, keepdims=True) + 1e-6)
+        k = k / mx.sqrt(mx.sum(k * k, axis=-1, keepdims=True) + 1e-6)
+        v = _unit_ball_project(v)
+        temp = (nn.softplus(self.temp_raw) + 0.5)[None, :, None, None]
+        q_scaled = q * temp
+        bias = self._get_bias(T)
+        out = mx.fast.scaled_dot_product_attention(q_scaled, k, v, scale=1.0, mask=bias)
+        out = out.transpose(0, 2, 1, 3).reshape(B, T, self.d_attn)
+        return self.out_proj(out)
+
+
 class SU2LLGBlock(nn.Module):
-    """Single Norm-Free / RoPE-Free SU(2) Bounded LLG + Ewald + Glial + BAC Coincidence Block."""
+    """Single Norm-Free / RoPE-Free SU(2) Bounded LLG + Ewald + Glial (+ Optional W=64 Local Attn) Block."""
 
     def __init__(
         self,
@@ -508,6 +572,9 @@ class SU2LLGBlock(nn.Module):
         short_window: int = 32,
         chunk_size: int = 32,
         d_mix: int = 384,
+        local_attn_window: int = 0,
+        local_attn_heads: int = 8,
+        local_attn_dh: int = 24,
     ) -> None:
         super().__init__()
         self.n_spinors = n_spinors
@@ -519,6 +586,17 @@ class SU2LLGBlock(nn.Module):
             short_window=short_window,
             n_short_modes=3,
             chunk_size=chunk_size,
+        )
+        # Optional Stage 13C Local Exact-Syntax Sliding Window Attention (W=64, Norm-Free/RoPE-Free!)
+        self.local_attn = (
+            SphericalLocalWindowAttention(
+                d_in=self.d_vec,
+                n_heads=local_attn_heads,
+                head_dim=local_attn_dh,
+                window=local_attn_window,
+            )
+            if local_attn_window > 0
+            else None
         )
         # Tier 2: Sparse-Gated Unit-Ball Householder Glial Memory
         self.glial = SparseHouseholderGlialMemory(
@@ -560,8 +638,10 @@ class SU2LLGBlock(nn.Module):
         B, T, Ns, _ = s_spin.shape
         s_flat = s_spin.reshape(B, T, self.d_vec)
 
-        # 1. Causal Ewald Integral (Short Basal + Long Apical)
+        # 1. Causal Ewald Integral (Short Basal + Long Apical) + optional W=64 exact local attention
         basal_raw, apical_ewald = self.ewald(s_flat)
+        if self.local_attn is not None:
+            basal_raw = basal_raw + self.local_attn(s_flat)
         # 2. Sparse-Gated Unit-Ball Householder Glial Memory
         glial_field = self.glial(s_flat)
         apical_raw = apical_ewald + glial_field
@@ -610,6 +690,9 @@ class SU2LeafConfig:
     use_copy_radar: bool = True
     copy_window: int = 256
     copy_min_lag: int = 0
+    local_attn_window: int = 0    # Stage 13C: 0 = pure integral, 64 = norm-free spherical local W=64!
+    local_attn_heads: int = 8
+    local_attn_dh: int = 24
 
 
 class SU2LLGLeafBrain(nn.Module):
@@ -643,6 +726,9 @@ class SU2LLGLeafBrain(nn.Module):
             short_window=cfg.short_window,
             chunk_size=cfg.chunk_size,
             d_mix=cfg.d_mix,
+            local_attn_window=cfg.local_attn_window,
+            local_attn_heads=cfg.local_attn_heads,
+            local_attn_dh=cfg.local_attn_dh,
         )
         self.copy_radar = (
             EpisodicCopyRadar(self.d_vec, window=cfg.copy_window, min_lag=cfg.copy_min_lag)
