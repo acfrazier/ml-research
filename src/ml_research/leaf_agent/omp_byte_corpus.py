@@ -53,6 +53,36 @@ KNOWN_OMP_TOOLS = frozenset({
     "eval", "task", "wait", "todo", "web_search", "context_notes", "new_context",
 })
 
+# Stage 13A: Refusal-slop regex detector (strips boilerplate RLHF refusals strictly from train splits!)
+REFUSAL_SLOP_RE = re.compile(
+    r"(?i)(?:as an ai(?: language model)?|i cannot fulfill|i'm sorry,? but i cannot|"
+    r"i apologize,? but i (?:cannot|can't)|against my (?:ethical|safety) guidelines|"
+    r"i am unable to assist with that|my programming prevents me)"
+)
+
+
+def is_refusal_slop_trajectory(row: dict) -> bool:
+    """Return True if any assistant turn in the trajectory contains RLHF refusal boilerplate."""
+    for m in (row.get("messages") or []):
+        if m.get("role") == "assistant":
+            txt = str(m.get("content") or "")
+            if REFUSAL_SLOP_RE.search(txt):
+                return True
+    return False
+
+
+def trajectory_complexity_score(row: dict, raw_bytes: bytes) -> float:
+    """Estimate trajectory difficulty for Basic -> Hard pre-crystallization curriculum (Exp 1 Variant A).
+
+    Lower score = cleaner, shorter single-tool / basic coding turns; higher score = deep multi-turn,
+    multi-tool, long-context debugging & patching trajectories.
+    """
+    msgs = row.get("messages") or []
+    n_turns = sum(1 for m in msgs if m.get("role") == "assistant")
+    n_tools = sum(len(m.get("tool_calls") or []) for m in msgs if m.get("role") == "assistant")
+    has_patch = 1.0 if (b"*** Begin Patch" in raw_bytes or b'"edit"' in raw_bytes) else 0.0
+    return float(len(raw_bytes)) / 1000.0 + 2.0 * n_turns + 1.5 * n_tools + 4.0 * has_patch
+
 
 def _truncate_text(s: str, max_chars: int) -> str:
     if len(s) <= max_chars:
@@ -148,15 +178,17 @@ def load_omp_byte_corpus(
     max_rows_per_file: int | None = None,
     max_total_bytes: int | None = None,
     max_probes: int = 64,
+    strip_refusal_slop: bool = False,
+    sort_by_difficulty: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, list[tuple[bytes, bytes]], dict]:
     """Load flat uint8 byte stream + uint8 assistant mask + (prompt, target) tool-call probes."""
-    stream_parts: list[np.ndarray] = []
-    mask_parts: list[np.ndarray] = []
+    records: list[tuple[float, np.ndarray, np.ndarray]] = []
     tool_probes: list[tuple[bytes, bytes]] = []
     seen_keys: set[str] = set()
     total_b = 0
     rows_kept = 0
     rows_skipped_leak = 0
+    rows_skipped_refusal = 0
 
     for p in paths:
         if not p.exists():
@@ -174,6 +206,10 @@ def load_omp_byte_corpus(
                     continue
                 seen_keys.update(rkeys)
 
+                if strip_refusal_slop and is_refusal_slop_trajectory(row):
+                    rows_skipped_refusal += 1
+                    continue
+
                 raw, mask = format_omp_trajectory_to_bytes(row)
                 if len(raw) < 64:
                     continue
@@ -188,8 +224,8 @@ def load_omp_byte_corpus(
                             target_b = raw[pos + len(b"<|assistant|>\n") : end + len(b"</call>")]
                             tool_probes.append((prompt_b, target_b))
                 arr = np.frombuffer(raw, dtype=np.uint8)
-                stream_parts.append(arr)
-                mask_parts.append(mask)
+                diff_score = trajectory_complexity_score(row, raw) if sort_by_difficulty else 0.0
+                records.append((diff_score, arr, mask))
                 total_b += len(arr)
                 rows_kept += 1
                 if max_total_bytes is not None and total_b >= max_total_bytes:
@@ -197,14 +233,20 @@ def load_omp_byte_corpus(
         if max_total_bytes is not None and total_b >= max_total_bytes:
             break
 
-    if not stream_parts:
+    if not records:
         raise FileNotFoundError(f"No readable omp JSONL trajectories found in {list(paths)}")
+    if sort_by_difficulty:
+        records.sort(key=lambda r: r[0])
+    stream_parts = [r[1] for r in records]
+    mask_parts = [r[2] for r in records]
     stats = {
         "rows_kept": rows_kept,
         "rows_skipped_leak": rows_skipped_leak,
+        "rows_skipped_refusal": rows_skipped_refusal,
         "total_bytes": total_b,
         "asst_bytes": int(sum(int(m.sum()) for m in mask_parts)),
         "n_probes": len(tool_probes),
+        "sorted_by_difficulty": sort_by_difficulty,
     }
     return np.concatenate(stream_parts), np.concatenate(mask_parts), tool_probes, stats
 
