@@ -15,9 +15,9 @@ If you just want the plain-English story of everything we built, proved, broke, 
 
 *(The earlier single-paper unified draft remains archived in [paper/PREPRINT.md](paper/PREPRINT.md) and [paper/main.tex](paper/main.tex).)*
 
-## What We Built & Verified (Stages 1A → 11C)
+## What We Built & Verified (Stages 1A → 12C)
 
-Every claim below is backed by runnable code, saved JSON logs in `results/`, camera-ready figures in `paper/figures/`, and **44/44 passing pytest unit tests**:
+Every claim below is backed by runnable code, saved JSON logs in `results/`, camera-ready figures in `paper/figures/`, and **48/48 passing pytest unit tests**:
 
 | Stage | Specimen | What We Proved | Headline Numbers | Script |
 | :---: | :--- | :--- | :--- | :--- |
@@ -37,12 +37,13 @@ Every claim below is backed by runnable code, saved JSON logs in `results/`, cam
 | **9A–9B (550B Streaming Localization)** | Real **35B `Qwen4-35B-A3B`** (`10,240E`) → Real **`~550B` `DeepSeek-V4.1-Flash-1214`** (`510.3 GB`, `15,360` FP4 `ue8m0` experts) | **Substrate-Inspired Layer-Major Out-of-Core Streaming + 1-Pass Reverse Causal Pullback (`D_hat`) vs. Exact Counterfactual Suppression (`D_exact`)** + `c_B - c_A` decomposition + zero-write 8-neuron surgical edits. | **35B Qwen4:** `0.11–0.51s` (`112×–155×` speedup), Luau `L32..39 r=0.984, ρ=0.979` (vs freq `-0.22`), Wow! `r=0.861` (`L38:E16 flip`), 8-neuron edit `+3.19` margin / `VKL 0.00036`. **550B DeepSeek (`40.2 GB` RSS, `5.4%` disk read, `0.25 MB` of `200 GB` Engram):** `France 19.8s` bwd (`0 GB` SMB, `85×` speedup) hits **`r=0.912, ρ=0.886, 100%` Top-5 recall down to `L18`**; `Wow!` **`r=0.900, ρ=0.956`** vs freq `-0.422`; `8/2,304` neuron edit (`0.000007%` of 550B) shifts margin **`+4.75` logits** with **`0.000000` Japan KL**! | `substrate_localizer.py`, `streaming/deepseek_v41_streamer.py`, `exp9a_qwen4_causal_localization.py`, `exp9b_deepseek_v41_550b_localization.py`, `plot_stage9_figures.py` |
 | **10A–10B (Hardened Cartridge JEPA)** | 2D Tactical Tile Grid (`8×8` + `16` distractors) + Real **`274bot` 4-Boss `ObsV3CombatSim`** (`400` unseen fights + heavy-tail RNG crits) | **Open-Top Analytical PDE Encoder + Frozen Smooth Core + 100% Unsupervised Surprise-Harvested `SwiGLU` `β`-Gauge Cartridges + Boundary-Value 2-Branch Latent MPC (`0` RL policy weights, matched 89-D/35-D baselines!).** | **Door 1 (2D Grid, `98.5%`-pure unsup. M4 harvest):** `0.0` distractor drift, **`0.034s` M4 repair jumps M4 `46.7% → 100.0%`**, `0.00044` P2 8-step rollout MSE (`2.57×` tighter than matched 89-D `50%` Replay with `0` replay buffer, `0.0` drift/unmount; Seq-FT collapses `2,560×`). **Door 2 (Real `274bot`, `0` RL weights, `99.2–100%`-pure unsup. clusters):** **`98.50%` (`394/400`; `100%` norm/pray/sniper)** in `0.12s`; heavy-tail crit BV 2-Branch lifts 4-boss **`92.50% → 97.25%`** (`+20.4pp` unprot) & cuts fatal crit deaths `2.3×` on 200 fights (**`74.5% → 89.0%`**, `51 → 22` deaths)! | `jepa/`, `exp10a_pde_cartridge_jepa.py`, `exp10b_274bot_tick_jepa.py`, `plot_stage10_figures.py` |
 | **11A–11C (Pre-arXiv Adversarial Audits)** | 7B `OLMoE`, 35B `Qwen4`, 26B `3×`-Looped `Inkling-2-Mini`, & **`~550B` `DeepSeek-V4.1` FP4 `ue8m0`** | **Zero-Leakage Unseen-40 Voice KL (`640` pos), `Py-32` Coding Suite, `124×` Rank-32 SVD `ld.nn`, Fair Tuned LoRA+KL Baselines, & True E8M0-Clamped 550B FP4 Edits + Non-Vacuous Routed Controls.** | **7B `OLMoE`:** Matched-35% Delta-Ridge beats zero-centered (`10/32` vs `4/32` `Py-32`, `2.42×` cleaner `VKL-40`); Rank-32 SVD `ld.nn` (`6.49 MB` = `124.1×` smaller!) hits `0.275` NLL, `58.2%` API, `0.00562` `VKL-40` (`23×` cleaner than fair `lr=1e-4` LoRA), `12/32` `Py-32`; Stage 6 BF16 `VKL-40` `0.00133` (`106×` cleaner) / 4-bit `+0.0003` (`225×` cleaner). **35B `Qwen4` / 26B `Inkling`:** `wide128x4` hits `0.0548`/`0.0262` `VKL-40` (`4.5×–9.3×` cleaner than fair uncarved 5-ep Shared-Expert LoRA+KL `0.2440`!), `31–32/32` `Py-32`; `Inkling` holds `19/32` `Py-32` (`0%` looped core mut.). **550B `DeepSeek` FP4:** E8M0-clamped 8-neuron edit (`0` scales/neighbors corrupted!) lifts `U-vs-6` `+9.97` logits, **flips Top-1 `'J'→'U'`**, mean routed control KL **`0.000784`** (`radio_freq` last-tok `0.002352`, 3/3 Top-1 preserved)! | `heldout_eval_suite.py`, `exp11a_prearxiv_audit_olmoe.py`, `exp11b_prearxiv_audit_35b_26b.py`, `exp11c_prearxiv_audit_550b_fp4.py` |
+| **12A–12C (General-Coding Leaf Agent)** | From-Scratch `1.65M` Byte-Level + `8 MiB` Engram → Real **35B `Qwen4-35B-A3B` → `12.39 GB` `Qwen4-LeafCoder-128E`** | **Two-Prong Leaf-Agent Synthesis:** (1) `220s`/arm M4 Max from-scratch Open-Top Looped Recurrent + `8.00 MiB` FP16 Hash-Engram on zero-leak `omp` byte trajectories; (2) **The MoE Compaction Axis Law** (Expert-Axis `e_keep × 512` vs Neuron-Axis `256E × k_keep` at matched 4-bit size) + frozen-core `omp` leaf cartridge (`L32..L39`, `0%` DeltaNet/core mut.) + standalone MLX export & OpenAI HTTP server. | **12A (`1.65M + 8 MiB`, `220s`):** `vanilla+Engram` hits `1.719 → 1.496` BPC at 8× `L4096` (`asst 1.143`); stabilized `looped_1x6+Engram` hits **`75.0%` valid JSON (`2×` Vanilla)** & **`25.0%` exact tool match (`3×` Vanilla)** on half the bytes seen (`8.3` vs `17.2 MB`). **12B–12C (Axis Law):** At `11.8 GB` 4-bit, Expert-Axis `128E×512` holds **`32/32` `Py-32` (`2.7×` Neuron-Axis `12/32`)**; at `9.6 GB`, `96E×512` holds **`27/32` (`6.75×` Neuron-Axis `4/32`)**! **Flagship `Qwen4-LeafCoder-128E` (`12.39 GB` core):** **`omp_val_nll 1.6953`** (`-0.374` nats below 35 GB Base!), **`32/32` `Py-32`**, `i_field 43.8%` (`7×` Base), `+0.0023` extra `VKL-40`, `2.9s` standalone load, **`31.4 tok/s`** live OpenAI `/v1/chat/completions` parallel tool calls! | `leaf_agent/`, `exp12a_v2_stabilized.py`, `exp12b_extreme_carve_leaf_agent.py`, `exp12c_expert_axis_leaf_coder.py`, `exp12c_finalize_flagship.py` |
 
 ## Quickstart
 
 ```bash
 uv sync
-uv run pytest -v                                             # Run all 44 unit tests across Stages 1A–10B
+uv run pytest -v                                             # Run all 48 unit tests across Stages 1A–12C
 uv run python -m ml_research.experiments.exp3_moe_dead_w2    # Stage 3: basalt#3690 forensics + E8M0-safe MoE compiler
 uv run python -m ml_research.experiments.exp4a_carve_and_graft # Stage 4A: Carve -> Self-Repair -> Cartridge Merge
 uv run python -m ml_research.experiments.exp5_cartridge_scaling_and_stress # Stage 5: 7B K=1..8 + ld.nn + 4-bit survival
@@ -51,6 +52,10 @@ uv run python -m ml_research.experiments.exp8b_grand_unification           # Sta
 uv run python -m ml_research.experiments.exp9b_deepseek_v41_550b_localization # Stage 9B: 550B out-of-core streaming localizer
 uv run python -m ml_research.experiments.exp10a_pde_cartridge_jepa         # Stage 10A: 2D Grid Cartridge JEPA + online M4 repair
 uv run python -m ml_research.experiments.exp10b_274bot_tick_jepa           # Stage 10B: Real 274bot 4-boss JEPA (0 RL weights)
+
+# Stage 12C: Serve the standalone 12.39 GB Qwen4-LeafCoder-128E OpenAI-compatible HTTP leaf agent
+MTPLX_FUSED_GATE_UP=0 PYTHONPATH=src /opt/homebrew/var/mtplx/venv-3.1.0/bin/python \
+  src/ml_research/leaf_agent/serve_leaf_agent.py --model artifacts/qwen4_leaf_coder_128e --port 8099
 ```
 
 *(Real `274bot` `.rlg` checkpoints for Stages 2B–2D live in `artifacts/` and are gitignored; synthetic & MoE experiments run standalone with zero external assets.)*

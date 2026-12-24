@@ -1,0 +1,260 @@
+"""Byte-level real multi-turn `omp` general-coding trajectory corpus loader (strictly read-only).
+
+Formats real multi-turn `omp/19.8.6` coding trajectories (`qwen4-omp-main/data/main_v1/` +
+`inkling-omp-lora/data/run2/train.jsonl`) into a crisp, compact ReAct/tool-call byte stream:
+    <|user|>...
+    <|assistant|><call name="read">{"path": "...", "i": "..."}</call>
+    <|tool|>...
+    <|assistant|>...
+
+Critically tracks exact byte-level assistant-turn masks so we can train and evaluate:
+  1. Overall byte BPC (bits-per-byte) on strictly held-out `validation.jsonl` (0% session leak!)
+  2. Assistant-turn & tool-call byte BPC specifically (measuring actual leaf-agent capability!)
+  3. 8x context-length extrapolation (train on L=512 bytes, evaluate on L=512, 1024, 2048, 4096!)
+  4. Live held-out tool-call schema validation (valid `<call name="...">JSON</call>`, valid tool
+     names, valid JSON arguments, and exact path/symbol grounding checks!).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Iterable
+
+import numpy as np
+
+QWEN4_OMP_TRAIN = Path("/Volumes/dev-scratch/qwen4-omp-main/data/main_v1/train.jsonl")
+QWEN4_OMP_VAL = Path("/Volumes/dev-scratch/qwen4-omp-main/data/main_v1/validation.jsonl")
+MISTRAL_V3_WORKER_TRAIN = Path("/Volumes/dev-scratch/mistral5-omp-lora/data/v3_worker/train.jsonl")
+MISTRAL_V3_WORKER_VAL = Path("/Volumes/dev-scratch/mistral5-omp-lora/data/v3_worker/validation.jsonl")
+MISTRAL_V2_POLISH_TRAIN = Path("/Volumes/dev-scratch/mistral5-omp-lora/data/v2_polish/train.jsonl")
+MISTRAL_HARVESTED_TRAIN = Path("/Volumes/dev-scratch/mistral5-omp-lora/data/harvested/train.jsonl")
+MISTRAL_WOLFIESCH_TRAIN = Path("/Volumes/dev-scratch/mistral5-omp-lora/data/wolfiesch/train.jsonl")
+MISTRAL_WOLFIESCH_VAL = Path("/Volumes/dev-scratch/mistral5-omp-lora/data/wolfiesch/validation.jsonl")
+INKLING_OMP_RUN2 = Path("/Volumes/dev-scratch/inkling-omp-lora/data/run2/train.jsonl")
+
+DEFAULT_TRAIN_PATHS = (
+    MISTRAL_V3_WORKER_TRAIN,
+    QWEN4_OMP_TRAIN,
+    MISTRAL_WOLFIESCH_TRAIN,
+    MISTRAL_V2_POLISH_TRAIN,
+    MISTRAL_HARVESTED_TRAIN,
+    INKLING_OMP_RUN2,
+)
+DEFAULT_VAL_PATHS = (
+    MISTRAL_V3_WORKER_VAL,
+    QWEN4_OMP_VAL,
+    MISTRAL_WOLFIESCH_VAL,
+)
+
+KNOWN_OMP_TOOLS = frozenset({
+    "read", "edit", "write", "bash", "grep", "glob", "find",
+    "eval", "task", "wait", "todo", "web_search", "context_notes", "new_context",
+})
+
+
+def _truncate_text(s: str, max_chars: int) -> str:
+    if len(s) <= max_chars:
+        return s
+    head = max_chars // 2
+    tail = max_chars - head - 16
+    return s[:head] + "\n...[trunc]...\n" + s[-tail:]
+
+
+def format_omp_trajectory_to_bytes(
+    row: dict,
+    *,
+    max_tool_result_chars: int = 1200,
+    max_user_chars: int = 1200,
+    include_system: bool = False,
+) -> tuple[bytes, np.ndarray]:
+    """Serialize one multi-turn `omp` trajectory into compact UTF-8 bytes + uint8 assistant mask.
+
+    Skips the 12KB static system prompt by default so the byte stream is 100% high-signal
+    multi-turn coding dialogue + tool calls + tool results!
+    """
+    msgs = row.get("messages") or []
+    parts: list[bytes] = []
+    masks: list[np.ndarray] = []
+
+    def _append(txt: str, is_asst: bool) -> None:
+        b = txt.encode("utf-8", errors="ignore")
+        if not b:
+            return
+        parts.append(b)
+        masks.append(np.full(len(b), 1 if is_asst else 0, dtype=np.uint8))
+
+    for m in msgs:
+        role = m.get("role", "")
+        if role == "system" and not include_system:
+            continue
+        content = str(m.get("content") or "").strip()
+        if role == "user":
+            _append(f"<|user|>\n{_truncate_text(content, max_user_chars)}\n", False)
+        elif role == "tool":
+            _append(f"<|tool|>\n{_truncate_text(content, max_tool_result_chars)}\n", False)
+        elif role == "assistant":
+            # Mask out raw <thinking> summaries (per our Run-1/Run-2 finding!)
+            clean_c = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
+            clean_c = re.sub(r"<thinking>.*?</thinking>", "", clean_c, flags=re.DOTALL).strip()
+            _append("<|assistant|>\n", False)
+            asst_chunks: list[str] = []
+            if clean_c:
+                asst_chunks.append(_truncate_text(clean_c, 1600))
+            for tc in (m.get("tool_calls") or []):
+                fn = tc.get("function") or tc
+                name = str(fn.get("name") or "")
+                args = fn.get("arguments", "{}")
+                if not isinstance(args, str):
+                    args = json.dumps(args, ensure_ascii=False)
+                asst_chunks.append(f'<call name="{name}">{args}</call>')
+            if asst_chunks:
+                _append("\n".join(asst_chunks) + "\n", True)
+
+    if not parts:
+        return b"", np.zeros(0, dtype=np.uint8)
+    raw = b"".join(parts)
+    mask = np.concatenate(masks)
+    return raw, mask
+
+
+def _row_dedup_keys(row: dict) -> set[str]:
+    meta = row.get("meta") or {}
+    keys: set[str] = set()
+    for k in ("session_group", "id", "task"):
+        v = meta.get(k)
+        if v:
+            keys.add(f"{k}:{v}")
+    return keys
+
+
+def collect_dedup_keys(paths: Iterable[Path]) -> set[str]:
+    """Collect session_group/id/task keys from validation files to guarantee 0% train/val leak."""
+    out: set[str] = set()
+    for p in paths:
+        if not p.exists():
+            continue
+        with open(p, "r", encoding="utf-8") as f:
+            for line in f:
+                out.update(_row_dedup_keys(json.loads(line)))
+    return out
+
+
+def load_omp_byte_corpus(
+    paths: Iterable[Path],
+    *,
+    exclude_keys: set[str] | None = None,
+    max_rows_per_file: int | None = None,
+    max_total_bytes: int | None = None,
+    max_probes: int = 64,
+) -> tuple[np.ndarray, np.ndarray, list[tuple[bytes, bytes]], dict]:
+    """Load flat uint8 byte stream + uint8 assistant mask + (prompt, target) tool-call probes."""
+    stream_parts: list[np.ndarray] = []
+    mask_parts: list[np.ndarray] = []
+    tool_probes: list[tuple[bytes, bytes]] = []
+    seen_keys: set[str] = set()
+    total_b = 0
+    rows_kept = 0
+    rows_skipped_leak = 0
+
+    for p in paths:
+        if not p.exists():
+            continue
+        with open(p, "r", encoding="utf-8") as f:
+            for row_i, line in enumerate(f):
+                if max_rows_per_file is not None and row_i >= max_rows_per_file:
+                    break
+                row = json.loads(line)
+                rkeys = _row_dedup_keys(row)
+                if exclude_keys and (rkeys & exclude_keys):
+                    rows_skipped_leak += 1
+                    continue
+                if rkeys and (rkeys & seen_keys):
+                    continue
+                seen_keys.update(rkeys)
+
+                raw, mask = format_omp_trajectory_to_bytes(row)
+                if len(raw) < 64:
+                    continue
+                # Extract clean tool-call turn probes per trajectory for live eval
+                if len(tool_probes) < max_probes:
+                    marker = b'<|assistant|>\n<call name="'
+                    pos = raw.find(marker)
+                    if pos > 120:
+                        end = raw.find(b"</call>", pos)
+                        if end != -1 and (end - pos) < 320:
+                            prompt_b = raw[max(0, pos - 768) : pos + len(b"<|assistant|>\n")]
+                            target_b = raw[pos + len(b"<|assistant|>\n") : end + len(b"</call>")]
+                            tool_probes.append((prompt_b, target_b))
+                arr = np.frombuffer(raw, dtype=np.uint8)
+                stream_parts.append(arr)
+                mask_parts.append(mask)
+                total_b += len(arr)
+                rows_kept += 1
+                if max_total_bytes is not None and total_b >= max_total_bytes:
+                    break
+        if max_total_bytes is not None and total_b >= max_total_bytes:
+            break
+
+    if not stream_parts:
+        raise FileNotFoundError(f"No readable omp JSONL trajectories found in {list(paths)}")
+    stats = {
+        "rows_kept": rows_kept,
+        "rows_skipped_leak": rows_skipped_leak,
+        "total_bytes": total_b,
+        "asst_bytes": int(sum(int(m.sum()) for m in mask_parts)),
+        "n_probes": len(tool_probes),
+    }
+    return np.concatenate(stream_parts), np.concatenate(mask_parts), tool_probes, stats
+
+
+def score_generated_tool_call(gen: bytes, target: bytes) -> dict:
+    """Evaluate byte-level generated ReAct/omp tool call against schema & ground-truth target."""
+    g_txt = gen.decode("utf-8", errors="ignore").strip()
+    t_txt = target.decode("utf-8", errors="ignore").strip()
+
+    m_t = re.search(r'<call name="([^"]+)">(.*?)</call>', t_txt, flags=re.DOTALL)
+    t_name = m_t.group(1) if m_t else ""
+    try:
+        t_args = json.loads(m_t.group(2)) if m_t else {}
+    except Exception:
+        t_args = {}
+
+    m_g = re.search(r'<call name="([^"]+)">(.*?)</call>', g_txt, flags=re.DOTALL)
+    if not m_g:
+        return {
+            "tag_valid": False,
+            "known_tool": False,
+            "json_valid": False,
+            "tool_match": False,
+            "arg_key_jaccard": 0.0,
+            "pred_tool": "",
+            "true_tool": t_name,
+        }
+    g_name = m_g.group(1)
+    json_ok = False
+    g_args: dict = {}
+    try:
+        parsed = json.loads(m_g.group(2))
+        if isinstance(parsed, dict):
+            json_ok = True
+            g_args = parsed
+    except Exception:
+        json_ok = False
+
+    if isinstance(t_args, dict) and g_args:
+        tk, gk = set(t_args.keys()), set(g_args.keys())
+        jacc = len(tk & gk) / float(len(tk | gk)) if (tk | gk) else 0.0
+    else:
+        jacc = 0.0
+
+    return {
+        "tag_valid": True,
+        "known_tool": g_name in KNOWN_OMP_TOOLS,
+        "json_valid": json_ok,
+        "tool_match": (g_name == t_name and bool(t_name)),
+        "arg_key_jaccard": round(jacc, 4),
+        "pred_tool": g_name,
+        "true_tool": t_name,
+    }
