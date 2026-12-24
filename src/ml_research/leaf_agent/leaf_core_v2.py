@@ -231,6 +231,8 @@ class LeafCoreV2Config:
     pointer_heads: int = 4
     pointer_dh: int = 32
     pointer_min_lag: int = 8
+    use_ponder_marginal: bool = False
+    ponder_prior_p: float = 0.30
 
 
 class LeafCoreV2(nn.Module):
@@ -303,6 +305,17 @@ class LeafCoreV2(nn.Module):
         self.norm_out = nn.RMSNorm(cfg.d_model)
         self.lm_head = nn.Linear(cfg.d_model, cfg.vocab_size, bias=True)
         self.lm_head.bias = mx.zeros((cfg.vocab_size,), dtype=mx.float32)
+
+        # Stage 15A: Boundary-Value Marginal-Depth Pondering Gate (stick-breaking q_{n,r})
+        if cfg.use_ponder_marginal:
+            self.halt_head = nn.Linear(cfg.d_model, 1, bias=False)
+            self.halt_head.weight = self.halt_head.weight * 0.02
+            # Init sigmoid(-1.1) ~= 0.25 so halting mass starts smooth across all K ticks
+            self.halt_bias = mx.full((max_k,), -1.1, dtype=mx.float32)
+        else:
+            self.halt_head = None
+            self.halt_bias = None
+
         self._bias_cache: dict[int, mx.array] = {}
 
     def _get_bias(self, T: int) -> mx.array:
@@ -332,6 +345,33 @@ class LeafCoreV2(nn.Module):
             "total_int4_engram8_mib": round((neural_p * 0.56 + engram_table_p) / mib, 2),
         }
 
+    def _readout_logits(
+        self,
+        x_bytes: mx.array,
+        s_norm: mx.array,
+        copy_map: mx.array | None,
+    ) -> tuple[mx.array, mx.array | None, mx.array | None, mx.array | None]:
+        """Compute full byte logits at a given normalized hidden state s_norm."""
+        logits = self.lm_head(s_norm)
+        copy_logits = None
+        g_copy = None
+        if self.copy_radar is not None and copy_map is not None:
+            copy_logits, g_copy = self.copy_radar(x_bytes, s_norm, precomputed_copy=copy_map)
+            logits = logits + copy_logits
+        ptr_logits = None
+        if self.pointer_head is not None:
+            ptr_logits, _ = self.pointer_head(x_bytes, s_norm)
+            logits = logits + ptr_logits
+        return logits, copy_logits, ptr_logits, g_copy
+
+    @staticmethod
+    def _geometric_prior(K: int, p: float) -> mx.array:
+        """Truncated geometric prior pi_r = p*(1-p)^r (r < K-1), pi_{K-1} = (1-p)^{K-1}."""
+        p_c = float(min(max(p, 1e-4), 1.0 - 1e-4))
+        vals = [p_c * ((1.0 - p_c) ** r) for r in range(K - 1)]
+        vals.append((1.0 - p_c) ** (K - 1))
+        return mx.array(vals, dtype=mx.float32)
+
     def forward_with_diagnostics(
         self,
         x_bytes: mx.array,
@@ -339,6 +379,7 @@ class LeafCoreV2(nn.Module):
         recurrence_k: int | None = None,
         collect_ticks: bool = False,
         precomputed_copy: mx.array | None = None,
+        exit_threshold: float | None = None,
     ) -> tuple[mx.array, dict]:
         B, T = x_bytes.shape
         K = self.cfg.recurrence_k if recurrence_k is None else int(recurrence_k)
@@ -357,8 +398,57 @@ class LeafCoreV2(nn.Module):
 
         tick_deltas: list[mx.array] = []
         tick_logits: list[mx.array] = []
+        tick_qs: list[mx.array] = []
         s_prev = s
         max_idx = self.tick_alpha.shape[0] - 1
+
+        use_ponder = self.cfg.use_ponder_marginal and self.halt_head is not None and self.halt_bias is not None
+        # True wall-clock early exit on the final token (used during autoregressive decode!)
+        early_exit_mode = (
+            use_ponder
+            and exit_threshold is not None
+            and float(exit_threshold) < 1.0
+            and not collect_ticks
+        )
+
+        if early_exit_mode:
+            surv_last = 1.0
+            cum_q_last = 0.0
+            ticks_used = K
+            for k in range(K):
+                s_prev = s
+                ki = min(k, max_idx)
+                tk = self.tick_embed(mx.array([ki], dtype=mx.int32))[None, :, :]
+                h_in = self.tick_in_norm(s) + mx.sigmoid(self.tick_anchor_beta[ki]) * x0 + tk
+                h = h_in
+                for blk in self.blocks:
+                    h = blk(h, bias)
+                delta = h - h_in
+                step_scale = 2.0 * mx.sigmoid(self.tick_alpha[ki])
+                s = s_prev + step_scale * delta
+
+                if k < K - 1:
+                    s_last_n = self.norm_out(s[:, -1:, :])
+                    lam_last = float(
+                        mx.sigmoid(self.halt_head(s_last_n)[0, 0, 0] + self.halt_bias[ki]).item()
+                    )
+                    q_last = surv_last * lam_last
+                    cum_q_last += q_last
+                    surv_last *= 1.0 - lam_last
+                    if cum_q_last >= float(exit_threshold):
+                        ticks_used = k + 1
+                        break
+                else:
+                    ticks_used = K
+
+            s_out = self.norm_out(s)
+            logits, _, _, _ = self._readout_logits(x_bytes, s_out, copy_map)
+            return logits, {
+                "ticks_used": ticks_used,
+                "cum_q_last": round(min(1.0, cum_q_last), 4),
+            }
+
+        surv = mx.ones((B, T), dtype=mx.float32) if use_ponder else None
 
         for k in range(K):
             s_prev = s
@@ -371,46 +461,88 @@ class LeafCoreV2(nn.Module):
             delta = h - h_in
             step_scale = 2.0 * mx.sigmoid(self.tick_alpha[ki])
             s = s_prev + step_scale * delta
-            if collect_ticks:
+
+            if use_ponder:
+                sk_n = self.norm_out(s)
+                lk, _, _, _ = self._readout_logits(x_bytes, sk_n, copy_map)
+                tick_logits.append(lk)
+                if k < K - 1:
+                    lam_k = mx.sigmoid(self.halt_head(sk_n)[..., 0] + self.halt_bias[ki])
+                    q_k = surv * lam_k
+                    surv = surv * (1.0 - lam_k)
+                else:
+                    q_k = surv
+                tick_qs.append(q_k)
+                if collect_ticks:
+                    tick_deltas.append(mx.sqrt(mx.mean((s - s_prev) ** 2) + 1e-12))
+            elif collect_ticks:
                 tick_deltas.append(mx.sqrt(mx.mean((s - s_prev) ** 2) + 1e-12))
                 sk_n = self.norm_out(s)
-                lk = self.lm_head(sk_n)
-                if self.copy_radar is not None and copy_map is not None:
-                    cl, _ = self.copy_radar(x_bytes, sk_n, precomputed_copy=copy_map)
-                    lk = lk + cl
+                lk, _, _, _ = self._readout_logits(x_bytes, sk_n, copy_map)
                 tick_logits.append(lk)
 
         s_out = self.norm_out(s)
-        logits = self.lm_head(s_out)
         g_copy_mean = 0.0
-        copy_logits = None
-        if self.copy_radar is not None and copy_map is not None:
-            copy_logits, g_copy = self.copy_radar(x_bytes, s_out, precomputed_copy=copy_map)
-            logits = logits + copy_logits
-            if collect_ticks:
+
+        if use_ponder:
+            # Exact Boundary-Value Marginal-Depth Mixture:
+            #   log p_mix(v | x_{<=n}) = logsumexp_r ( log q_{n,r} + log p_out(v | s_{n,r}) )
+            all_logits = mx.stack(tick_logits, axis=0)  # [K, B, T, 256]
+            all_logp = all_logits - mx.logsumexp(all_logits, axis=-1, keepdims=True)
+            q_probs = mx.stack(tick_qs, axis=0)  # [K, B, T]
+            log_q = mx.log(mx.maximum(q_probs, 1e-8))
+            # Returned logits ARE exact normalized log-probabilities of the marginal mixture!
+            logits = mx.logsumexp(log_q[:, :, :, None] + all_logp, axis=0)  # [B, T, 256]
+
+            # Variational geometric depth prior KL: D_KL(q_n || Geom(p))
+            prior = self._geometric_prior(K, self.cfg.ponder_prior_p)[:, None, None]  # [K, 1, 1]
+            ponder_kl_per_tok = mx.sum(
+                q_probs * (log_q - mx.log(mx.maximum(prior, 1e-8))),
+                axis=0,
+            )  # [B, T]
+            depths = mx.arange(1, K + 1, dtype=mx.float32)[:, None, None]  # [K, 1, 1]
+            expected_depth_per_tok = mx.sum(q_probs * depths, axis=0)  # [B, T]
+            prev_logits = tick_logits[-2] if K >= 2 else tick_logits[-1]
+
+            s_prev_n = self.norm_out(s_prev)
+            tension_per_tok = mx.mean((s_out - s_prev_n) ** 2, axis=-1)
+            fp_loss = mx.mean(tension_per_tok)
+
+            diag: dict = {
+                "fp_loss": fp_loss,
+                "prev_logits": prev_logits,
+                "tension_per_tok": tension_per_tok,
+                "g_copy_mean": round(g_copy_mean, 4),
+                "q_probs": q_probs,  # [K, B, T]
+                "all_logits": all_logits,  # [K, B, T, 256]
+                "ponder_kl_per_tok": ponder_kl_per_tok,  # [B, T]
+                "ponder_kl": mx.mean(ponder_kl_per_tok),
+                "expected_depth_per_tok": expected_depth_per_tok,  # [B, T]
+                "expected_depth_mean": mx.mean(expected_depth_per_tok),
+            }
+        else:
+            logits, copy_logits, ptr_logits, g_copy = self._readout_logits(x_bytes, s_out, copy_map)
+            if collect_ticks and g_copy is not None:
                 g_copy_mean = float(mx.mean(g_copy).item())
-        ptr_logits = None
-        if self.pointer_head is not None:
-            ptr_logits, _ = self.pointer_head(x_bytes, s_out)
-            logits = logits + ptr_logits
 
-        # Normalized fixed-point contraction loss (relative RMS step on final tick)
-        s_prev_n = self.norm_out(s_prev)
-        tension_per_tok = mx.mean((s_out - s_prev_n) ** 2, axis=-1)  # [B, T]
-        fp_loss = mx.mean(tension_per_tok)
+            # Normalized fixed-point contraction loss (relative RMS step on final tick)
+            s_prev_n = self.norm_out(s_prev)
+            tension_per_tok = mx.mean((s_out - s_prev_n) ** 2, axis=-1)  # [B, T]
+            fp_loss = mx.mean(tension_per_tok)
 
-        prev_logits = self.lm_head(s_prev_n)
-        if copy_logits is not None:
-            prev_logits = prev_logits + copy_logits
-        if ptr_logits is not None:
-            prev_logits = prev_logits + ptr_logits
+            prev_logits = self.lm_head(s_prev_n)
+            if copy_logits is not None:
+                prev_logits = prev_logits + copy_logits
+            if ptr_logits is not None:
+                prev_logits = prev_logits + ptr_logits
 
-        diag: dict = {
-            "fp_loss": fp_loss,
-            "prev_logits": prev_logits,
-            "tension_per_tok": tension_per_tok,
-            "g_copy_mean": round(g_copy_mean, 4),
-        }
+            diag = {
+                "fp_loss": fp_loss,
+                "prev_logits": prev_logits,
+                "tension_per_tok": tension_per_tok,
+                "g_copy_mean": round(g_copy_mean, 4),
+            }
+
         if collect_ticks and tick_deltas:
             d0 = float(tick_deltas[0].item())
             d_last = float(tick_deltas[-1].item())
@@ -432,19 +564,36 @@ def generate_bytes_leaf_v2(
     max_ctx: int = 1024,
     stop_seq: bytes | None = b"</call>",
     recurrence_k: int | None = None,
-) -> bytes:
-    """Autoregressive byte-level greedy generation for live LeafCoreV2 evaluation."""
+    exit_threshold: float | None = None,
+    return_stats: bool = False,
+) -> bytes | tuple[bytes, dict]:
+    """Autoregressive byte-level greedy generation (with optional true early-exit halting!)."""
     buf = bytearray(prompt_bytes)
     start_len = len(buf)
+    ticks_list: list[int] = []
+    K_default = model.cfg.recurrence_k if recurrence_k is None else int(recurrence_k)
     for _ in range(max_new_bytes):
         ctx = bytes(buf[-max_ctx:])
         x = mx.array([list(ctx)], dtype=mx.int32)
-        logits, _ = model.forward_with_diagnostics(x, recurrence_k=recurrence_k, collect_ticks=False)
+        logits, dg = model.forward_with_diagnostics(
+            x,
+            recurrence_k=recurrence_k,
+            collect_ticks=False,
+            exit_threshold=exit_threshold,
+        )
+        ticks_list.append(int(dg.get("ticks_used", K_default)))
         nxt = int(mx.argmax(logits[0, -1, :]).item())
         buf.append(nxt)
         if stop_seq and buf[start_len:].endswith(stop_seq):
             break
-    return bytes(buf[start_len:])
+    out = bytes(buf[start_len:])
+    if return_stats:
+        return out, {
+            "n_bytes": len(out),
+            "mean_ticks": round(float(np.mean(ticks_list)), 3) if ticks_list else float(K_default),
+            "ticks_per_byte": ticks_list,
+        }
+    return out
 
 
 def apply_fake_quant_for_audit(
