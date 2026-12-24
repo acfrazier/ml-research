@@ -160,16 +160,37 @@ def _make_py_builtin_typo_episode(rng: np.random.Generator) -> tuple[str, str]:
 def _make_c_semi_episode(rng: np.random.Generator) -> tuple[str, str]:
     path = _rand_path(rng, "c")
     fn = _rand_ident(rng, "snake")
-    v1 = _rand_ident(rng, "short")[:4]
-    v2 = _rand_ident(rng, "short")[:4]
+    short_c = ("a", "b", "c", "k", "m", "n", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y")
+    if int(rng.integers(2)) == 0:
+        v1 = short_c[int(rng.integers(len(short_c)))]
+        v2 = short_c[int(rng.integers(len(short_c)))]
+        rvar = short_c[int(rng.integers(len(short_c)))]
+    else:
+        v1 = _rand_ident(rng, "short")[:4]
+        v2 = _rand_ident(rng, "short")[:4]
+        rvar = _rand_ident(rng, "short")[:3]
     if v2 == v1:
-        v2 = v2 + "b"
-    rvar = _rand_ident(rng, "short")[:3]
-    op = ("+", "-", "^", "*")[int(rng.integers(4))]
-    ctype = ("int", "unsigned int", "long")[int(rng.integers(3))]
+        v2 = v2 + "2"
+    if rvar in (v1, v2):
+        rvar = "res"
+    op = ("+", "-", "^", "*", "|", "&")[int(rng.integers(6))]
+    ctype = ("int", "unsigned int", "long", "unsigned long")[int(rng.integers(4))]
     bad_line = f"{ctype} {rvar} = {v1} {op} {v2}"
     src = f"{ctype} {fn}({ctype} {v1}, {ctype} {v2}) {{\n    {bad_line}\n    return {rvar};\n}}\n"
-    diag = f"{path}:2:25: error: expected ';' at end of declaration"
+    col = 5 + len(bad_line)
+    if int(rng.integers(4)) != 0:
+        # Realistic multi-line Apple Clang / GCC diagnostic with sandbox prefix + caret!
+        tag = _rand_word(rng, 1)[:6]
+        pad = " " * (4 + len(bad_line))
+        diag = (
+            f"/tmp/work-{tag}/{path}:2:{col}: error: expected ';' at end of declaration\n"
+            f"    2 |     {bad_line}\n"
+            f"      |{pad}^\n"
+            f"      |{pad};\n"
+            f"1 error generated."
+        )
+    else:
+        diag = f"{path}:2:{col}: error: expected ';' at end of declaration"
     prompt = (
         f"<|user|>\nFix the missing semicolon syntax error in `{path}`.\n"
         f"<|lsp|>\n{path}:\n{diag}\n"
@@ -180,18 +201,106 @@ def _make_c_semi_episode(rng: np.random.Generator) -> tuple[str, str]:
     return prompt, f'<call name="edit">{json.dumps(args)}</call>\n'
 
 
+def _make_c_undef_episode(rng: np.random.Generator) -> tuple[str, str]:
+    path = _rand_path(rng, "c")
+    fn = _rand_ident(rng, "snake")
+    v = ("x", "y", "n", "k", _rand_ident(rng, "short")[:5])[int(rng.integers(5))]
+    bad_v = v + v[-1]
+    ctype = ("int", "unsigned int", "long")[int(rng.integers(3))]
+    k_val = int(rng.integers(2, 9))
+    op = ("*", "+", "-")[int(rng.integers(3))]
+    bad_line = f"return {bad_v} {op} {k_val};"
+    good_line = f"return {v} {op} {k_val};"
+    src = f"{ctype} {fn}({ctype} {v}) {{\n    {bad_line}\n}}\n"
+    tag = _rand_word(rng, 1)[:6]
+    diag = (
+        f"/tmp/work-{tag}/{path}:2:12: error: use of undeclared identifier '{bad_v}'; did you mean '{v}'?\n"
+        f"    2 |     {bad_line}\n"
+        f"      |            {'^' * len(bad_v)}\n"
+        f"      |            {v}\n"
+        f"1 error generated."
+    )
+    prompt = (
+        f"<|user|>\nFix the undeclared identifier error in `{path}`.\n"
+        f"<|lsp|>\n{path}:\n{diag}\n"
+        f'<|file path="{path}">\n{src}</|file>\n'
+        f"<|assistant|>\n"
+    )
+    args = {"path": path, "old_string": bad_line, "new_string": good_line}
+    return prompt, f'<call name="edit">{json.dumps(args)}</call>\n'
+
+
 def _make_rs_undef_episode(rng: np.random.Generator) -> tuple[str, str]:
     path = _rand_path(rng, "rs")
     fn = _rand_ident(rng, "snake")
     v = _rand_ident(rng, "short")
+    # Regularly include plural -s/-es stems so `bad_v = v + v[-1]` exercises `...ss` -> `...s`!
+    if int(rng.integers(2)) == 0 and not v.endswith("s"):
+        v = v + ("es" if int(rng.integers(2)) == 0 else "s")
     bad_v = v + v[-1]
-    rtype = ("i32", "i64", "usize", "u64")[int(rng.integers(4))]
-    expr_bad = f"({bad_v} / 2) + 1" if int(rng.integers(2)) == 0 else f"{bad_v} * {v}"
+    rtype = ("i32", "i64", "usize", "u64", "u32")[int(rng.integers(5))]
+    shape = int(rng.integers(4))
+    if shape == 0:
+        expr_bad = f"({bad_v} / 2) + 1"
+    elif shape == 1:
+        expr_bad = f"{bad_v} * {v}"
+    elif shape == 2:
+        expr_bad = f"({bad_v} + 1) * 2"
+    else:
+        expr_bad = f"{bad_v} + 1"
     expr_good = expr_bad.replace(bad_v, v)
     src = f"pub fn {fn}({v}: {rtype}) -> {rtype} {{\n    {expr_bad}\n}}\n"
-    diag = f"error[E0425]: cannot find value `{bad_v}` in this scope\nhelp: a local variable with a similar name exists: `{v}`"
+    tag = _rand_word(rng, 1)[:6]
+    if int(rng.integers(4)) != 0:
+        # Realistic multi-line `rustc` E0425 diagnostic with diff suggestion!
+        diag = (
+            f"error[E0425]: cannot find value `{bad_v}` in this scope\n"
+            f" --> /tmp/work-{tag}/{path}:2:6\n"
+            f"  |\n"
+            f"2 |     {expr_bad}\n"
+            f"  |      {'^' * len(bad_v)} not found in this scope\n"
+            f"  |\n"
+            f"help: a local variable with a similar name exists\n"
+            f"  |\n"
+            f"2 -     {expr_bad}\n"
+            f"2 +     {expr_good}\n"
+            f"  |\n"
+            f"\n"
+            f"error: aborting due to 1 previous error"
+        )
+    else:
+        diag = f"error[E0425]: cannot find value `{bad_v}` in this scope\nhelp: a local variable with a similar name exists: `{v}`"
     prompt = (
         f"<|user|>\nFix the undefined variable error in `{path}`.\n"
+        f"<|lsp|>\n{path}:\n{diag}\n"
+        f'<|file path="{path}">\n{src}</|file>\n'
+        f"<|assistant|>\n"
+    )
+    args = {"path": path, "old_string": expr_bad, "new_string": expr_good}
+    return prompt, f'<call name="edit">{json.dumps(args)}</call>\n'
+
+
+def _make_rs_ret_semi_episode(rng: np.random.Generator) -> tuple[str, str]:
+    path = _rand_path(rng, "rs")
+    fn = _rand_ident(rng, "snake")
+    v = _rand_ident(rng, "short")[:5]
+    rtype = ("i32", "i64", "usize", "u64")[int(rng.integers(4))]
+    k_val = int(rng.integers(1, 7))
+    op = ("+", "-", "*")[int(rng.integers(3))]
+    expr_good = f"{v} {op} {k_val}"
+    expr_bad = expr_good + ";"
+    src = f"pub fn {fn}({v}: {rtype}) -> {rtype} {{\n    {expr_bad}\n}}\n"
+    tag = _rand_word(rng, 1)[:6]
+    diag = (
+        f"error[E0308]: mismatched types\n"
+        f" --> /tmp/work-{tag}/{path}:1:25\n"
+        f"  |\n"
+        f"2 |     {expr_bad}\n"
+        f"  |          - help: remove this semicolon to return this value\n"
+        f"error: aborting due to 1 previous error"
+    )
+    prompt = (
+        f"<|user|>\nFix the return type error in `{path}` by removing the trailing semicolon on `{expr_bad}`.\n"
         f"<|lsp|>\n{path}:\n{diag}\n"
         f'<|file path="{path}">\n{src}</|file>\n'
         f"<|assistant|>\n"
@@ -268,7 +377,11 @@ def generate_lsp_grounded_byte_corpus(
         _make_py_sign_episode,
         _make_py_builtin_typo_episode,
         _make_c_semi_episode,
+        _make_c_semi_episode,
+        _make_c_undef_episode,
         _make_rs_undef_episode,
+        _make_rs_undef_episode,
+        _make_rs_ret_semi_episode,
         _make_nav_episode,
         _make_nav_episode,
         _make_nav_episode,
